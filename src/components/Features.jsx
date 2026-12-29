@@ -8,7 +8,7 @@ const FEATURES = [
   {
     icon: '🎵',
     title: 'Add Your Beats',
-    desc: 'Pick from our lo-fi library or upload your own track. Let the vibe match the moment.',
+    desc: 'Pick a beat from our library and it plays with your clip. Let the vibe match the moment.',
     accent: '#bf00ff',
   },
   {
@@ -38,7 +38,7 @@ function Features() {
           {FEATURES.map((f) => (
             <div
               key={f.title}
-              className="bg-[#0b1425] border border-cyan-500/10 rounded-lg p-8 cursor-pointer transition-all duration-300 hover:-translate-y-2 hover:border-cyan-400/40 group"
+              className="bg-[#0b1425] border border-cyan-500/10 rounded-lg p-8 transition-all duration-300 hover:-translate-y-2 hover:border-cyan-400/40 group"
             >
               <div className="text-4xl mb-5">{f.icon}</div>
               <h3 className="font-black text-base tracking-widest mb-3 text-white group-hover:text-cyan-400 transition-colors duration-300" style={{ fontFamily: 'monospace' }}>

@@ -1,59 +1,79 @@
 // src/context/AuthContext.jsx
-import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
 const AuthContext = createContext()
 
+const PROFILE_COLUMNS =
+  'username, avatar_url, bio, verified, notify_likes, notify_comments, notify_follows, allow_comments'
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [profile, setProfile] = useState(null)
-  const [profileLoading, setProfileLoading] = useState(false)
+  // undefined = not known yet, null = signed out
+  const [user, setUser] = useState(undefined)
+  const [result, setResult] = useState(null)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null)
-      setLoading(false)
-      if (session?.user) fetchProfile(session.user.id)
+    // Also fires once at the start with the saved session. No Supabase calls
+    // in here: they would wait for this callback and hang.
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const next = session?.user ?? null
+      setUser((current) => (current && current.id === next?.id ? current : next))
     })
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      const nextUser = session?.user ?? null
-      setUser(nextUser)
-      if (nextUser) {
-        fetchProfile(nextUser.id)
-      } else {
-        setProfile(null)
-      }
-    })
-
-    return () => subscription.unsubscribe()
+    return () => data.subscription.unsubscribe()
   }, [])
 
-  async function fetchProfile(userId) {
-    setProfileLoading(true)
-    const { data } = await supabase
+  const loadProfile = useCallback(async (userId) => {
+    const { data, error } = await supabase
       .from('profiles')
-      .select('username, avatar_url, bio, verified')
+      .select(PROFILE_COLUMNS)
       .eq('user_id', userId)
       .maybeSingle()
-    setProfile(data || null)
-    setProfileLoading(false)
-  }
 
-  // Call this after onboarding saves so context is instantly up to date
-  async function refreshProfile() {
-    if (user) await fetchProfile(user.id)
-  }
+    if (error) console.error('Profile error:', error.message)
 
-  const signOut = async () => {
-    await supabase.auth.signOut()
+    // Keep a profile we already have when a refresh fails.
+    setResult((current) =>
+      error && current?.userId === userId && current.profile
+        ? current
+        : { userId, profile: data || null, failed: Boolean(error) }
+    )
+  }, [])
+
+  const userId = user?.id
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sets state after the request
+    if (userId) loadProfile(userId)
+  }, [userId, loadProfile])
+
+  const refreshProfile = useCallback(
+    (id) => {
+      const target = typeof id === 'string' ? id : userId
+      return target ? loadProfile(target) : undefined
+    },
+    [userId, loadProfile]
+  )
+
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut({ scope: 'local' })
     setUser(null)
-    setProfile(null)
-  }
+  }, [])
+
+  const known = Boolean(userId) && result?.userId === userId
 
   return (
-    <AuthContext.Provider value={{ user, loading, profile, profileLoading, refreshProfile, signOut }}>
+    <AuthContext.Provider
+      value={{
+        user: user ?? null,
+        loading: user === undefined,
+        profile: known ? result.profile : null,
+        profileLoading: Boolean(userId) && !known,
+        profileFailed: known && result.failed,
+        refreshProfile,
+        signOut,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )

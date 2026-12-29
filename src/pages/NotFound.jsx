@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import SEO from '../components/SEO'
 
 function NotFound() {
   const navigate = useNavigate()
@@ -6,6 +7,7 @@ function NotFound() {
   return (
     <div className="min-h-screen bg-[#040810] flex items-center justify-center px-8 relative overflow-hidden">
 
+      <SEO title="Page not found" url="/404" />
       {/* Background */}
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-cyan-500/5 rounded-full blur-3xl" />

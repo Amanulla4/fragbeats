@@ -4,7 +4,7 @@ function Footer() {
   const navigate = useNavigate()
 
   return (
-    <footer className="border-t border-cyan-500/10 py-8 px-8" style={{ background: 'var(--bg)' }}>
+    <footer className="border-t border-cyan-500/10 pt-8 pb-28 md:pb-8 px-8" style={{ background: 'var(--bg)' }}>
       <div className="max-w-5xl mx-auto">
 
         {/* Top */}
@@ -20,7 +20,7 @@ function Footer() {
               FRAGBEATS
             </div>
             <p className="text-slate-500 text-sm max-w-xs">
-              Game. Edit. Vibe. The home for gaming clips and lo-fi music.
+              Game. Edit. Vibe. The home for gaming clips and lo-fi beats.
             </p>
           </div>
 
@@ -37,13 +37,14 @@ function Footer() {
                   ['Leaderboard', '/leaderboard'],
                   ['Upload', '/upload'],
                 ].map(([label, path]) => (
-                  <span
+                  <button
+    type="button"
                     key={label}
                     onClick={() => navigate(path)}
-                    className="text-slate-500 text-sm cursor-pointer hover:text-cyan-400 transition-colors duration-200"
+                    className="text-slate-500 text-sm text-left py-1 hover:text-cyan-400 transition-colors duration-200"
                   >
                     {label}
-                  </span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -58,15 +59,16 @@ function Footer() {
   ['Blog', '/blog'],
   ['Pricing', '/pricing'],
   ['Waitlist', '/waitlist'],
-  ['Contact', '/about'],
+  ['Contact', '/about#contact'],
 ].map(([label, path]) => (
-                  <span
+                  <button
+    type="button"
                     key={label}
                     onClick={() => navigate(path)}
-                    className="text-slate-500 text-sm cursor-pointer hover:text-cyan-400 transition-colors duration-200"
+                    className="text-slate-500 text-sm text-left py-1 hover:text-cyan-400 transition-colors duration-200"
                   >
                     {label}
-                  </span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -76,17 +78,18 @@ function Footer() {
         {/* Bottom */}
         <div className="border-t border-cyan-500/10 pt-6 flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="text-slate-500 text-sm">
-            © 2025 FragBeats. Built for gamers, by gamers.
+            © {new Date().getFullYear()} FragBeats. Built for gamers, by gamers.
           </div>
           <div className="flex gap-6">
-            {[['Privacy', '/terms'], ['Terms', '/terms']].map(([label, path]) => (
-  <span
+            {[['Privacy', '/terms?tab=privacy'], ['Terms', '/terms']].map(([label, path]) => (
+  <button
+    type="button"
     key={label}
     onClick={() => navigate(path)}
-    className="text-slate-500 text-sm cursor-pointer hover:text-cyan-400 transition-colors duration-200"
+    className="text-slate-500 text-sm text-left py-1 hover:text-cyan-400 transition-colors duration-200"
   >
     {label}
-  </span>
+  </button>
 ))}
           </div>
         </div>

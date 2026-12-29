@@ -1,26 +1,34 @@
 import { useState } from 'react'
+import { useToast } from '../context/ToastContext'
 
 function ShareModal({ clip, onClose }) {
+  const toast = useToast()
   const [copied, setCopied] = useState(false)
 
-  const shareUrl = `https://fragbeats.vercel.app/clip/${clip.id}`
+  const shareUrl = `${window.location.origin}/clip/${clip.id}`
+  const text = `Check out "${clip.title}" on FragBeats 🎮🔥`
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(shareUrl)
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+    } catch {
+      toast.error('Could not copy. Press and hold the link instead.')
+      return
+    }
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
 
   const shareWhatsApp = () => {
-    window.open(`https://wa.me/?text=Check out this clip on FragBeats 🎮🔥 ${shareUrl}`, '_blank')
+    window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${shareUrl}`)}`, '_blank', 'noopener,noreferrer')
   }
 
   const shareTwitter = () => {
-    window.open(`https://twitter.com/intent/tweet?text=Check out this insane clip on FragBeats 🎮🔥&url=${shareUrl}`, '_blank')
+    window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`, '_blank', 'noopener,noreferrer')
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center px-4 pb-4 md:pb-0">
+    <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center px-4 pb-4 md:pb-0">
 
       {/* Backdrop */}
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
@@ -35,7 +43,8 @@ function ShareModal({ clip, onClose }) {
           </h3>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full border border-cyan-500/20 flex items-center justify-center text-slate-400 hover:border-cyan-400 hover:text-cyan-400 transition-all duration-200"
+            aria-label="Close"
+            className="w-11 h-11 rounded-full border border-cyan-500/20 flex items-center justify-center text-slate-400 hover:border-cyan-400 hover:text-cyan-400 transition-all duration-200"
           >
             ✕
           </button>
@@ -72,7 +81,7 @@ function ShareModal({ clip, onClose }) {
 
         {/* Copy Link */}
         <div className="flex gap-2">
-          <div className="flex-1 bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-slate-400 text-xs truncate">
+          <div className="flex-1 bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-slate-400 text-xs truncate select-all">
             {shareUrl}
           </div>
           <button

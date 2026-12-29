@@ -1,166 +1,95 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './AuthContext'
 
-const NotificationContext = createContext({
-  unreadCount: 0,
-  fetchUnreadCount: () => {},
-  clearUnread: () => {},
-})
+const NotificationContext = createContext()
+
+const TYPE_ICON = { like: '❤️', comment: '💬', follow: '👤' }
+
+async function countUnread(userId) {
+  const { count, error } = await supabase
+    .from('notifications')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('read', false)
+
+  if (error) console.error('Unread count error:', error.message)
+  return error ? null : count || 0
+}
+
+// Only when the player allowed it in Settings. Goes through the service
+// worker, because Android does not allow "new Notification" on a page.
+async function showOnDevice(notification) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return
+
+  const { data } = await supabase
+    .from('profiles')
+    .select('username')
+    .eq('user_id', notification.from_user_id)
+    .maybeSingle()
+
+  const registration = await navigator.serviceWorker?.getRegistration()
+  await registration?.showNotification(`FragBeats ${TYPE_ICON[notification.type] || '🔔'}`, {
+    body: `${data?.username ? `@${data.username}` : 'Someone'} ${notification.message}`,
+    icon: '/icon-192.png',
+    tag: `fragbeats-${notification.id}`,
+    data: { url: notification.clip_id ? `/clip/${notification.clip_id}` : '/notifications' },
+  })
+}
 
 export function NotificationProvider({ children }) {
   const { user } = useAuth()
-  const [unreadCount, setUnreadCount] = useState(0)
-  const channelRef = useRef(null)
+  const userId = user?.id
+  const [unread, setUnread] = useState({ userId: null, count: 0 })
+
+  const refresh = useCallback(async () => {
+    if (!userId) return
+    const count = await countUnread(userId)
+    if (count !== null) setUnread({ userId, count })
+  }, [userId])
 
   useEffect(() => {
-    cleanupChannel()
+    if (!userId) return undefined
 
-    if (!user) {
-      setUnreadCount(0)
-      return
-    }
-
-    fetchUnreadCount()
-    subscribeToNotifications()
-
-    return cleanupChannel
-  }, [user?.id])
-
-  function cleanupChannel() {
-    if (channelRef.current) {
-      supabase.removeChannel(channelRef.current)
-      channelRef.current = null
-    }
-  }
-
-  async function fetchUnreadCount() {
-    if (!user) return
-
-    const { count, error } = await supabase
-      .from('notifications')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .eq('read', false)
-
-    if (error) {
-      console.error('Unread notification count error:', error.message)
-      return
-    }
-
-    setUnreadCount(count || 0)
-  }
-
-  function subscribeToNotifications() {
-    if (!user) return
-
+    const filter = { schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` }
     const channel = supabase
-      .channel(`notif-ctx:${user.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'notifications',
-          filter: `user_id=eq.${user.id}`,
-        },
-        (payload) => {
-          setUnreadCount((prev) => prev + 1)
-          showBrowserNotification(payload.new)
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'notifications',
-          filter: `user_id=eq.${user.id}`,
-        },
-        fetchUnreadCount
-      )
+      .channel(`notifications:${userId}`)
+      .on('postgres_changes', { ...filter, event: 'INSERT' }, (payload) => {
+        refresh()
+        showOnDevice(payload.new).catch(() => {})
+      })
+      .on('postgres_changes', { ...filter, event: 'UPDATE' }, refresh)
       .subscribe()
 
-    channelRef.current = channel
-  }
+    // Phones cut the live connection in the background, so count again on return.
+    const onVisible = () => document.visibilityState === 'visible' && refresh()
+    document.addEventListener('visibilitychange', onVisible)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sets state after the request
+    refresh()
 
-  async function showBrowserNotification(notification) {
-    if (!notification || !('Notification' in window)) return
-
-    if (Notification.permission === 'default') {
-      const permission = await Notification.requestPermission()
-      if (permission !== 'granted') return
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      supabase.removeChannel(channel)
     }
+  }, [userId, refresh])
 
-    if (Notification.permission !== 'granted') return
-
-    const typeIcon = {
-      like: '❤️',
-      comment: '💬',
-      follow: '👤',
-    }
-
-    let senderName = 'Someone'
-
-    if (notification.from_user_id) {
-      const { data } = await supabase
-        .from('profiles')
-        .select('username')
-        .eq('user_id', notification.from_user_id)
-        .single()
-
-      if (data?.username) {
-        senderName = `@${data.username}`
-      }
-    }
-
-    const browserNotification = new Notification(
-      `FragBeats ${typeIcon[notification.type] || '🔔'}`,
-      {
-        body: `${senderName} ${notification.message}`,
-        icon: '/favicon.svg',
-        badge: '/favicon.svg',
-        tag: `fragbeats-${notification.id}`,
-        renotify: true,
-      }
-    )
-
-    browserNotification.onclick = () => {
-      window.focus()
-
-      if (notification.clip_id) {
-        window.location.href = `/clip/${notification.clip_id}`
-      } else {
-        window.location.href = '/notifications'
-      }
-
-      browserNotification.close()
-    }
-
-    setTimeout(() => {
-      browserNotification.close()
-    }, 5000)
-  }
-
-  async function clearUnread() {
-    setUnreadCount(0)
-
-    if (!user) return
+  const clearUnread = useCallback(async () => {
+    if (!userId) return
+    setUnread({ userId, count: 0 })
 
     const { error } = await supabase
       .from('notifications')
       .update({ read: true })
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .eq('read', false)
 
-    if (error) {
-      console.error('Clear notifications error:', error.message)
-      fetchUnreadCount()
-    }
-  }
+    if (error) refresh()
+  }, [userId, refresh])
+
+  const unreadCount = unread.userId === userId ? unread.count : 0
 
   return (
-    <NotificationContext.Provider value={{ unreadCount, fetchUnreadCount, clearUnread }}>
+    <NotificationContext.Provider value={{ unreadCount, clearUnread }}>
       {children}
     </NotificationContext.Provider>
   )

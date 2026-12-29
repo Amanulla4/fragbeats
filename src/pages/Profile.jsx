@@ -1,12 +1,15 @@
 // src/pages/Profile.jsx
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { USERNAME_HELP, cleanUsername, isValidUsername, removeFiles, updateProfile } from '../lib/profile'
+import Avatar from '../components/Avatar'
 import SEO from '../components/SEO'
+import Thumb from '../components/Thumb'
 
 const gameColors = {
   BGMI: '#00f5ff',
@@ -24,28 +27,25 @@ function EditProfileModal({ username, bio, onClose, onSave }) {
   const [error, setError] = useState('')
 
   async function handleSave() {
-    const cleanUsername = newUsername.trim().toLowerCase().replace(/\s+/g, '_')
+    const name = cleanUsername(newUsername)
 
-    if (!cleanUsername) {
-      setError('Username is required')
+    if (name !== username && !isValidUsername(name)) {
+      setError(USERNAME_HELP)
       return
     }
 
     setSaving(true)
     setError('')
 
-    const result = await onSave(cleanUsername, newBio.trim())
-
-    if (result?.error) {
-      setError(result.error)
-    }
-
+    const failed = await onSave(name, newBio.trim())
+    if (!failed) return
+    setError(failed)
     setSaving(false)
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center px-4"
       style={{ background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(8px)' }}
       onClick={(event) => event.target === event.currentTarget && onClose()}
     >
@@ -77,10 +77,13 @@ function EditProfileModal({ username, bio, onClose, onSave }) {
                 value={newUsername}
                 onChange={(event) => setNewUsername(event.target.value)}
                 placeholder="your_gamer_tag"
+                maxLength={20}
+                autoCapitalize="none"
+                aria-label="Username"
                 className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg pl-8 pr-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
               />
             </div>
-            <p className="text-slate-600 text-xs mt-1">Spaces will become underscores</p>
+            <p className="text-slate-600 text-xs mt-1">{USERNAME_HELP}</p>
           </div>
 
           <div>
@@ -90,12 +93,13 @@ function EditProfileModal({ username, bio, onClose, onSave }) {
             <textarea
               value={newBio}
               onChange={(event) => setNewBio(event.target.value)}
+              aria-label="Bio"
               placeholder="BGMI Conqueror • Lo-fi enthusiast..."
               rows={3}
-              maxLength={100}
+              maxLength={160}
               className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600 resize-none"
             />
-            <p className="text-slate-600 text-xs mt-1 text-right">{newBio.length}/100</p>
+            <p className="text-slate-600 text-xs mt-1 text-right">{newBio.length}/160</p>
           </div>
 
           <div className="flex gap-3 mt-2">
@@ -134,7 +138,7 @@ function DeleteConfirmModal({ clip, onClose, onConfirm }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center px-4"
       style={{ background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(8px)' }}
       onClick={(event) => event.target === event.currentTarget && onClose()}
     >
@@ -198,7 +202,8 @@ function ClipGrid({ clips, navigate, onDelete, showDelete = false }) {
               <button
                 type="button"
                 onClick={(event) => { event.stopPropagation(); onDelete(clip) }}
-                className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-black/70 flex items-center justify-center text-sm transition-all duration-200 hover:bg-red-500/80 text-slate-300"
+                aria-label="Delete clip"
+                className="absolute top-1 right-1 z-10 w-11 h-11 rounded-full bg-black/70 flex items-center justify-center text-sm transition-all duration-200 hover:bg-red-500/80 text-slate-300"
                 title="Delete clip"
               >
                 🗑️
@@ -207,7 +212,7 @@ function ClipGrid({ clips, navigate, onDelete, showDelete = false }) {
 
             {!hasVideo && (
               <div className="absolute top-2 left-2 z-10 rounded-full bg-red-500/90 px-2 py-1 text-[10px] font-black tracking-widest text-white">
-                NO VIDEO
+                  VIDEO LOST
               </div>
             )}
 
@@ -221,11 +226,7 @@ function ClipGrid({ clips, navigate, onDelete, showDelete = false }) {
                 borderBottom: `2px solid ${color}33`,
               }}
             >
-              {clip.thumbnail_url ? (
-                <img src={clip.thumbnail_url} alt={clip.title} className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-5xl">{clip.emoji || '🎮'}</span>
-              )}
+              <Thumb clip={clip} className="text-5xl" />
 
               <div className="absolute w-12 h-12 rounded-full border-2 border-white/20 bg-black/50 flex items-center justify-center text-sm backdrop-blur-sm group-hover:border-cyan-400/60 group-hover:scale-110 transition-all duration-300">
                 {hasVideo ? '▶' : '!'}
@@ -259,156 +260,75 @@ function ClipGrid({ clips, navigate, onDelete, showDelete = false }) {
 
 function Profile() {
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, profile, refreshProfile } = useAuth()
   const toast = useToast()
+  const userId = user.id
 
   const [clips, setClips] = useState([])
   const [savedClips, setSavedClips] = useState([])
-  const [username, setUsername] = useState('')
-  const [bio, setBio] = useState('')
-  const [verified, setVerified] = useState(false)
   const [followerCount, setFollowerCount] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [savedLoading, setSavedLoading] = useState(true)
   const [activeTab, setActiveTab] = useState('myClips')
   const [editOpen, setEditOpen] = useState(false)
   const [deleteClip, setDeleteClip] = useState(null)
 
-  const followerChannelRef = useRef(null)
-
   useEffect(() => {
-    if (!user) return
+    let active = true
 
-    fetchProfile()
-    fetchMyClips()
-    fetchFollowers()
-    fetchSavedClips()
-    subscribeToFollowers()
+    Promise.all([
+      supabase.from('clips').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+      supabase
+        .from('bookmarks')
+        .select('clip_id, clips(*)')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false }),
+      supabase.from('follows').select('id', { count: 'exact', head: true }).eq('following_id', userId),
+    ]).then(([mine, saved, followers]) => {
+      if (!active) return
+      if (mine.error) toast.error('Could not load your clips. Please refresh.')
+      setClips(mine.data || [])
+      setSavedClips((saved.data || []).map((row) => row.clips).filter((clip) => clip?.video_url))
+      setFollowerCount(followers.count || 0)
+      setLoading(false)
+    })
 
-    return cleanupFollowerChannel
-  }, [user?.id])
-
-  function cleanupFollowerChannel() {
-    if (followerChannelRef.current) {
-      supabase.removeChannel(followerChannelRef.current)
-      followerChannelRef.current = null
+    return () => {
+      active = false
     }
-  }
+  }, [userId, toast])
 
-  function subscribeToFollowers() {
-    cleanupFollowerChannel()
+  // Returns an error text for the form, or nothing when saved.
+  async function handleSaveProfile(username, bio) {
+    const error = await updateProfile(userId, { username, bio })
+    if (error) return error
 
-    const channel = supabase
-      .channel(`profile-followers:${user.id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'follows', filter: `following_id=eq.${user.id}` },
-        () => setFollowerCount((prev) => prev + 1))
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'follows', filter: `following_id=eq.${user.id}` },
-        () => setFollowerCount((prev) => Math.max(0, prev - 1)))
-      .subscribe()
-
-    followerChannelRef.current = channel
-  }
-
-  async function fetchProfile() {
-    const { data } = await supabase
-      .from('profiles')
-      .select('username, bio, verified')
-      .eq('user_id', user.id)
-      .single()
-
-    setUsername(data?.username || '')
-    setBio(data?.bio || '')
-    setVerified(data?.verified || false)
-  }
-
-  async function fetchFollowers() {
-    const { count } = await supabase
-      .from('follows')
-      .select('*', { count: 'exact', head: true })
-      .eq('following_id', user.id)
-
-    setFollowerCount(count || 0)
-  }
-
-  async function fetchMyClips() {
-    setLoading(true)
-
-    const { data } = await supabase
-      .from('clips')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-
-    setClips(data || [])
-    setLoading(false)
-  }
-
-  async function fetchSavedClips() {
-    setSavedLoading(true)
-
-    const { data } = await supabase
-      .from('bookmarks')
-      .select('clip_id, clips(*)')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-
-    const playableSaved = (data || [])
-      .map((bookmark) => bookmark.clips)
-      .filter((clip) => clip && clip.video_url)
-
-    setSavedClips(playableSaved)
-    setSavedLoading(false)
-  }
-
-  // ── Save profile: toast on success/failure ─────────────────────────────────
-  async function handleSaveProfile(newUsername, newBio) {
-    const { error } = await supabase
-      .from('profiles')
-      .update({ username: newUsername, bio: newBio })
-      .eq('user_id', user.id)
-
-    if (error) {
-      return { error: error.message || 'Could not update profile' }
-    }
-
-    setUsername(newUsername)
-    setBio(newBio)
+    await refreshProfile()
     setEditOpen(false)
-    toast.success('Profile updated!', { icon: '✏️' })
-
-    return { success: true }
+    toast.success('Profile updated!')
+    return null
   }
 
-  // ── Delete clip: toast on success/failure ──────────────────────────────────
   async function handleDeleteClip(clip) {
-    const { error } = await supabase.from('clips').delete().eq('id', clip.id)
+    const { data, error } = await supabase.from('clips').delete().eq('id', clip.id).select('id')
+    setDeleteClip(null)
 
-    if (error) {
-      setDeleteClip(null)
+    if (error || data.length === 0) {
       toast.error('Could not delete clip. Try again.')
       return
     }
 
-    if (clip.video_url) {
-      const path = clip.video_url.split('/clips/')[1]
-      if (path) await supabase.storage.from('clips').remove([path])
-    }
-
-    if (clip.thumbnail_url) {
-      const path = clip.thumbnail_url.split('/clips/')[1]
-      if (path) await supabase.storage.from('clips').remove([path])
-    }
-
+    await removeFiles([clip.video_url, clip.thumbnail_url])
     setClips((prev) => prev.filter((item) => item.id !== clip.id))
     setSavedClips((prev) => prev.filter((item) => item.id !== clip.id))
-    setDeleteClip(null)
     toast.show('Clip deleted', { icon: '🗑️' })
   }
 
   const playableClips = clips.filter((clip) => clip.video_url)
   const totalViews = clips.reduce((sum, clip) => sum + (clip.views || 0), 0)
   const totalLikes = clips.reduce((sum, clip) => sum + (clip.likes || 0), 0)
-  const displayName = username || user?.email?.split('@')[0] || 'gamer'
+  const { username, bio, verified } = profile
+  const displayName = username
+  const lostClips = clips.length - playableClips.length
 
   const stats = [
     { label: 'Clips', value: playableClips.length },
@@ -446,13 +366,11 @@ function Profile() {
       <div className="max-w-4xl mx-auto px-5 md:px-8 pt-32 pb-44 md:pb-24">
         <div className="bg-[#0b1425] border border-cyan-500/20 rounded-xl p-6 md:p-8 mb-8 relative overflow-hidden">
           <div className="relative z-10 flex flex-col md:flex-row items-center md:items-start gap-6">
-            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-cyan-400 to-purple-500 flex items-center justify-center text-4xl flex-shrink-0">
-              🎮
-            </div>
+            <Avatar url={profile.avatar_url} name={displayName} className="w-24 h-24 text-4xl" />
 
             <div className="flex-1 text-center md:text-left">
               <div className="flex items-center gap-2 justify-center md:justify-start mb-1">
-                <h1 className="font-black text-2xl text-white tracking-widest" style={{ fontFamily: 'monospace' }}>
+                <h1 className="font-black text-2xl text-white tracking-widest break-all" style={{ fontFamily: 'monospace' }}>
                   @{displayName}
                 </h1>
                 {verified && <span title="Verified Creator" className="text-xl">✅</span>}
@@ -499,11 +417,8 @@ function Profile() {
                 >
                   {stat.value}
                 </div>
-                <div className="text-slate-500 text-xs tracking-widest uppercase mt-1 flex items-center justify-center gap-1">
+                <div className="text-slate-500 text-xs tracking-widest uppercase mt-1">
                   {stat.label}
-                  {stat.label === 'Followers' && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" title="Live" />
-                  )}
                 </div>
               </div>
             ))}
@@ -538,6 +453,13 @@ function Profile() {
           </button>
         </div>
 
+        {activeTab === 'myClips' && lostClips > 0 && (
+          <p className="text-slate-400 text-sm mb-4">
+            {lostClips === 1 ? 'The video file of 1 clip is' : `The video files of ${lostClips} clips are`} missing from
+            the server. Only you can see {lostClips === 1 ? 'it' : 'them'} here. Upload the video again as a new clip.
+          </p>
+        )}
+
         {activeTab === 'myClips' && (
           loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -571,7 +493,7 @@ function Profile() {
         )}
 
         {activeTab === 'saved' && (
-          savedLoading ? (
+          loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {[1, 2, 3].map((item) => (
                 <div key={item} className="bg-[#0b1425] border border-cyan-500/10 rounded-lg overflow-hidden animate-pulse">

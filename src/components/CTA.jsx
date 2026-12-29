@@ -1,4 +1,10 @@
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+
 function CTA() {
+  const navigate = useNavigate()
+  const { user } = useAuth()
+
   return (
     <section className="relative py-24 px-8 text-center border-t border-b border-cyan-500/10 overflow-hidden">
 
@@ -20,11 +26,14 @@ function CTA() {
         </h2>
 
         <p className="text-slate-400 text-lg mb-10 leading-relaxed">
-          Join thousands of gamers already sharing their best moments with the world. It's free. Always.
+          Join the gamers sharing their best moments. It's free.
         </p>
 
-        <button className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-10 py-4 rounded font-black text-sm tracking-widest hover:brightness-110 hover:-translate-y-1 transition-all duration-300" style={{ fontFamily: 'monospace' }}>
-          CREATE YOUR ACCOUNT →
+        <button
+          type="button"
+          onClick={() => navigate(user ? '/upload' : '/auth')}
+          className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-10 py-4 rounded font-black text-sm tracking-widest hover:brightness-110 hover:-translate-y-1 transition-all duration-300" style={{ fontFamily: 'monospace' }}>
+          {user ? 'UPLOAD A CLIP →' : 'CREATE YOUR ACCOUNT →'}
         </button>
       </div>
 

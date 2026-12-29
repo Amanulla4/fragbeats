@@ -1,314 +1,203 @@
 // src/pages/Feed.jsx
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { useClipBeat } from '../context/MusicContext'
+import { countView, setBookmark, setFollow, setLike } from '../lib/social'
+import Avatar from '../components/Avatar'
 import SEO from '../components/SEO'
+
+const PAGE_SIZE = 100
+
+async function loadFeed(userId) {
+  const { data: clips, error } = await supabase
+    .from('clips')
+    .select('*')
+    .not('video_url', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(PAGE_SIZE)
+
+  if (error) throw error
+
+  const creatorIds = [...new Set(clips.map((clip) => clip.user_id).filter(Boolean))]
+  const mine = (table, column, owner) =>
+    userId ? supabase.from(table).select(column).eq(owner, userId) : { data: [] }
+
+  const [profiles, likes, follows, bookmarks] = await Promise.all([
+    supabase.from('profiles').select('user_id, username, verified, avatar_url').in('user_id', creatorIds),
+    mine('clip_likes', 'clip_id', 'user_id'),
+    mine('follows', 'following_id', 'follower_id'),
+    mine('bookmarks', 'clip_id', 'user_id'),
+  ])
+
+  const asMap = (rows, key) => Object.fromEntries((rows || []).map((row) => [row[key], true]))
+
+  return {
+    clips,
+    creators: Object.fromEntries((profiles.data || []).map((row) => [row.user_id, row])),
+    likes: asMap(likes.data, 'clip_id'),
+    following: asMap(follows.data, 'following_id'),
+    bookmarks: asMap(bookmarks.data, 'clip_id'),
+  }
+}
 
 function Feed() {
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const toast = useToast()
+  const userId = user?.id
 
   const [clips, setClips] = useState([])
+  const [creators, setCreators] = useState({})
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [loading, setLoading] = useState(true)
+  const [status, setStatus] = useState('loading')
+  const [attempt, setAttempt] = useState(0)
   const [soundOn, setSoundOn] = useState(false)
+  const [paused, setPaused] = useState(false)
+  const [broken, setBroken] = useState({})
   const [likes, setLikes] = useState({})
-  const [likeCounts, setLikeCounts] = useState({})
-  const [usernames, setUsernames] = useState({})
-  const [verifiedMap, setVerifiedMap] = useState({})
   const [following, setFollowing] = useState({})
   const [bookmarks, setBookmarks] = useState({})
-  const [bookmarkAnim, setBookmarkAnim] = useState({})
-  const [heartAnim, setHeartAnim] = useState({})
+  const [heartClip, setHeartClip] = useState(null)
 
-  const lastTapRef = useRef({})
-  const containerRef = useRef(null)
+  const tapTimerRef = useRef(null)
   const videoRefs = useRef({})
-  const viewedClipIdsRef = useRef(new Set())
+
+  const currentClip = clips[currentIndex]
+  const syncBeat = useClipBeat(currentClip?.music)
 
   useEffect(() => {
-    fetchClips()
-  }, [user?.id])
+    if (authLoading) return undefined
+    let active = true
 
+    loadFeed(userId)
+      .then((feed) => {
+        if (!active) return
+        setClips(feed.clips)
+        setCreators(feed.creators)
+        setLikes(feed.likes)
+        setFollowing(feed.following)
+        setBookmarks(feed.bookmarks)
+        setStatus('ready')
+      })
+      .catch((error) => {
+        console.error('Feed error:', error.message)
+        if (active) setStatus('error')
+      })
+
+    return () => {
+      active = false
+    }
+  }, [userId, authLoading, attempt])
+
+  // Plays the clip on screen and stops the others.
   useEffect(() => {
     Object.entries(videoRefs.current).forEach(([index, video]) => {
       if (!video) return
       video.muted = !soundOn
-      if (Number(index) === currentIndex) {
-        video.play().catch(() => {})
-      } else {
+      if (Number(index) !== currentIndex) {
         video.pause()
-        video.currentTime = 0
+        if (video.currentTime > 0) video.currentTime = 0
+      } else if (paused) {
+        video.pause()
+      } else {
+        video.play().catch(() => {})
       }
     })
-  }, [currentIndex, soundOn])
+  }, [currentIndex, soundOn, paused, clips])
 
-  async function fetchClips() {
-    setLoading(true)
+  const currentClipId = currentClip?.id
 
-    const { data, error } = await supabase
-      .from('clips')
-      .select('*')
-      .not('video_url', 'is', null)
-      .order('created_at', { ascending: false })
-      .limit(20)
+  useEffect(() => {
+    if (!currentClipId || !countView(currentClipId)) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the view just counted
+    setClips((prev) =>
+      prev.map((item) => (item.id === currentClipId ? { ...item, views: (item.views || 0) + 1 } : item))
+    )
+  }, [currentClipId])
 
-    if (error) {
-      console.error('Feed clips error:', error.message)
-      toast.error('Could not load feed. Pull to refresh.')
-      setLoading(false)
+  useEffect(() => () => clearTimeout(tapTimerRef.current), [])
+
+  function handleScroll(event) {
+    const { scrollTop, clientHeight } = event.currentTarget
+    const index = Math.round(scrollTop / clientHeight)
+    if (index === currentIndex) return
+    setCurrentIndex(index)
+    setPaused(false)
+  }
+
+  // One tap pauses, two taps like.
+  function handleTap(clip) {
+    if (tapTimerRef.current) {
+      clearTimeout(tapTimerRef.current)
+      tapTimerRef.current = null
+      if (!likes[clip.id]) handleLike(clip)
+      setHeartClip(clip.id)
+      setTimeout(() => setHeartClip(null), 700)
       return
     }
 
-    const clipData = data || []
-    setClips(clipData)
-
-    const counts = {}
-    const likedMap = {}
-
-    clipData.forEach((clip) => {
-      counts[clip.id] = clip.likes || 0
-    })
-
-    setLikeCounts(counts)
-
-    if (user) {
-      const { data: likedData } = await supabase
-        .from('clip_likes')
-        .select('clip_id')
-        .eq('user_id', user.id)
-
-      if (likedData) likedData.forEach((like) => { likedMap[like.clip_id] = true })
-      setLikes(likedMap)
-
-      const { data: followData } = await supabase
-        .from('follows')
-        .select('following_id')
-        .eq('follower_id', user.id)
-
-      if (followData) {
-        const followMap = {}
-        followData.forEach((follow) => { followMap[follow.following_id] = true })
-        setFollowing(followMap)
-      }
-
-      const { data: bookmarkData } = await supabase
-        .from('bookmarks')
-        .select('clip_id')
-        .eq('user_id', user.id)
-
-      if (bookmarkData) {
-        const bookmarkMap = {}
-        bookmarkData.forEach((bookmark) => { bookmarkMap[bookmark.clip_id] = true })
-        setBookmarks(bookmarkMap)
-      }
-    } else {
-      setLikes({})
-      setFollowing({})
-      setBookmarks({})
-    }
-
-    const uniqueUserIds = [...new Set(clipData.map((clip) => clip.user_id).filter(Boolean))]
-
-    if (uniqueUserIds.length > 0) {
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('user_id, username, verified')
-        .in('user_id', uniqueUserIds)
-
-      if (profiles) {
-        const usernameMap = {}
-        const verifiedUsers = {}
-
-        profiles.forEach((profile) => {
-          usernameMap[profile.user_id] = profile.username
-          verifiedUsers[profile.user_id] = profile.verified || false
-        })
-
-        setUsernames(usernameMap)
-        setVerifiedMap(verifiedUsers)
-      }
-    }
-
-    setLoading(false)
+    tapTimerRef.current = setTimeout(() => {
+      tapTimerRef.current = null
+      setPaused((value) => !value)
+    }, 260)
   }
 
-  async function countClipView(clip) {
-    if (!clip || viewedClipIdsRef.current.has(clip.id)) return
-
-    viewedClipIdsRef.current.add(clip.id)
-    const nextViews = (clip.views || 0) + 1
-
-    setClips((prev) =>
-      prev.map((item) => (item.id === clip.id ? { ...item, views: nextViews } : item))
-    )
-
-    // Non-critical, fail silently — view count isn't worth interrupting the user
-    await supabase.from('clips').update({ views: nextViews }).eq('id', clip.id)
+  function goBack() {
+    if (window.history.state?.idx > 0) navigate(-1)
+    else navigate('/explore')
   }
-
-  const handleScroll = useCallback(() => {
-    if (!containerRef.current || clips.length === 0) return
-
-    const scrollTop = containerRef.current.scrollTop
-    const height = window.innerHeight
-    const nextIndex = Math.round(scrollTop / height)
-    const safeIndex = Math.max(0, Math.min(nextIndex, clips.length - 1))
-
-    setCurrentIndex((prev) => (prev === safeIndex ? prev : safeIndex))
-    countClipView(clips[safeIndex])
-  }, [clips])
-
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-
-    container.addEventListener('scroll', handleScroll, { passive: true })
-    return () => container.removeEventListener('scroll', handleScroll)
-  }, [handleScroll])
-
-  useEffect(() => {
-    if (clips.length > 0) countClipView(clips[0])
-  }, [clips.length])
 
   function toggleSound() {
-    const nextSoundState = !soundOn
-    setSoundOn(nextSoundState)
+    const next = !soundOn
+    setSoundOn(next)
 
-    const currentVideo = videoRefs.current[currentIndex]
-    if (currentVideo) {
-      currentVideo.muted = !nextSoundState
-      currentVideo.volume = 1
-      currentVideo.play().catch(() => {})
+    // Phones only allow sound from inside the tap itself.
+    const video = videoRefs.current[currentIndex]
+    if (video) {
+      video.muted = !next
+      video.volume = 1
+      if (!paused) video.play().catch(() => {})
+      syncBeat(video)
     }
   }
 
-  function handleDoubleTap(clip) {
-    const now = Date.now()
-    const lastTap = lastTapRef.current[clip.id] || 0
-
-    if (now - lastTap < 300) {
-      if (!likes[clip.id]) handleLike(clip)
-
-      setHeartAnim((prev) => ({ ...prev, [clip.id]: true }))
-      setTimeout(() => {
-        setHeartAnim((prev) => ({ ...prev, [clip.id]: false }))
-      }, 1000)
-    }
-
-    lastTapRef.current[clip.id] = now
-  }
-
-  // ── Like: optimistic update with rollback on failure ──────────────────────
   async function handleLike(clip) {
-    if (!user) { navigate('/auth'); return }
+    if (!user) { navigate('/auth', { state: { from: '/feed' } }); return }
 
-    const isLiked = likes[clip.id]
-    const currentCount = likeCounts[clip.id] || 0
-
-    if (isLiked) {
-      const nextCount = Math.max(0, currentCount - 1)
-
-      // Optimistic update first
-      setLikes((prev) => ({ ...prev, [clip.id]: false }))
-      setLikeCounts((prev) => ({ ...prev, [clip.id]: nextCount }))
-
-      const { error: deleteError } = await supabase
-        .from('clip_likes')
-        .delete()
-        .eq('user_id', user.id)
-        .eq('clip_id', clip.id)
-
-      if (deleteError) {
-        // Rollback
-        setLikes((prev) => ({ ...prev, [clip.id]: true }))
-        setLikeCounts((prev) => ({ ...prev, [clip.id]: currentCount }))
-        toast.error('Could not unlike. Try again.')
-        return
-      }
-
-      await supabase.from('clips').update({ likes: nextCount }).eq('id', clip.id)
-      return
+    const on = !likes[clip.id]
+    const show = (value) => {
+      setLikes((prev) => ({ ...prev, [clip.id]: value }))
+      setClips((prev) =>
+        prev.map((item) =>
+          item.id === clip.id ? { ...item, likes: Math.max(0, (item.likes || 0) + (value ? 1 : -1)) } : item
+        )
+      )
     }
 
-    // Optimistic update first
-    setLikes((prev) => ({ ...prev, [clip.id]: true }))
-    setLikeCounts((prev) => ({ ...prev, [clip.id]: currentCount + 1 }))
-
-    const { error } = await supabase
-      .from('clip_likes')
-      .insert({ user_id: user.id, clip_id: clip.id })
-
-    if (error) {
-      // Rollback
-      setLikes((prev) => ({ ...prev, [clip.id]: false }))
-      setLikeCounts((prev) => ({ ...prev, [clip.id]: currentCount }))
-      toast.error('Could not like clip. Try again.')
-      return
-    }
-
-    const nextCount = currentCount + 1
-    await supabase.from('clips').update({ likes: nextCount }).eq('id', clip.id)
-
-    if (clip.user_id && user.id !== clip.user_id) {
-      await supabase.from('notifications').insert({
-        user_id: clip.user_id,
-        from_user_id: user.id,
-        type: 'like',
-        clip_id: clip.id,
-        message: `liked your clip "${clip.title}"`,
-        read: false,
-      })
+    show(on)
+    if (await setLike(user.id, clip.id, on)) {
+      show(!on)
+      toast.error(on ? 'Could not like clip. Try again.' : 'Could not unlike. Try again.')
     }
   }
 
-  // ── Bookmark: optimistic update with rollback + toast ──────────────────────
   async function handleBookmark(clip) {
-    if (!user) { navigate('/auth'); return }
+    if (!user) { navigate('/auth', { state: { from: '/feed' } }); return }
 
-    const isBookmarked = bookmarks[clip.id]
+    const on = !bookmarks[clip.id]
+    setBookmarks((prev) => ({ ...prev, [clip.id]: on }))
 
-    if (isBookmarked) {
-      setBookmarks((prev) => ({ ...prev, [clip.id]: false }))
-
-      const { error } = await supabase
-        .from('bookmarks')
-        .delete()
-        .eq('user_id', user.id)
-        .eq('clip_id', clip.id)
-
-      if (error) {
-        setBookmarks((prev) => ({ ...prev, [clip.id]: true }))
-        toast.error('Could not remove bookmark.')
-        return
-      }
-
-      toast.show('Removed from saved', { icon: '🗑️' })
+    if (await setBookmark(user.id, clip.id, on)) {
+      setBookmarks((prev) => ({ ...prev, [clip.id]: !on }))
+      toast.error(on ? 'Could not save clip.' : 'Could not remove bookmark.')
       return
     }
 
-    setBookmarks((prev) => ({ ...prev, [clip.id]: true }))
-    setBookmarkAnim((prev) => ({ ...prev, [clip.id]: true }))
-
-    const { error } = await supabase
-      .from('bookmarks')
-      .insert({ user_id: user.id, clip_id: clip.id })
-
-    if (error) {
-      setBookmarks((prev) => ({ ...prev, [clip.id]: false }))
-      setBookmarkAnim((prev) => ({ ...prev, [clip.id]: false }))
-      toast.error('Could not save clip.')
-      return
-    }
-
-    toast.success('Saved to your collection', { icon: '🔖' })
-
-    setTimeout(() => {
-      setBookmarkAnim((prev) => ({ ...prev, [clip.id]: false }))
-    }, 600)
+    if (on) toast.success('Saved to your collection', { icon: '🔖' })
+    else toast.show('Removed from saved', { icon: '🗑️' })
   }
 
   function handleWhatsAppShare(clip) {
@@ -317,67 +206,25 @@ function Feed() {
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
   }
 
-  // ── Follow: optimistic update with rollback + toast ─────────────────────────
   async function handleFollow(clip) {
-    if (!user) { navigate('/auth'); return }
-    if (!clip.user_id || user.id === clip.user_id) return
+    if (!user) { navigate('/auth', { state: { from: '/feed' } }); return }
 
-    const isFollowing = following[clip.user_id]
-    const username = usernames[clip.user_id]
+    const on = !following[clip.user_id]
+    setFollowing((prev) => ({ ...prev, [clip.user_id]: on }))
 
-    if (isFollowing) {
-      setFollowing((prev) => ({ ...prev, [clip.user_id]: false }))
-
-      const { error } = await supabase
-        .from('follows')
-        .delete()
-        .eq('follower_id', user.id)
-        .eq('following_id', clip.user_id)
-
-      if (error) {
-        setFollowing((prev) => ({ ...prev, [clip.user_id]: true }))
-        toast.error('Could not unfollow. Try again.')
-        return
-      }
-
+    if (await setFollow(user.id, clip.user_id, on)) {
+      setFollowing((prev) => ({ ...prev, [clip.user_id]: !on }))
+      toast.error(on ? 'Could not follow. Try again.' : 'Could not unfollow. Try again.')
       return
     }
 
-    setFollowing((prev) => ({ ...prev, [clip.user_id]: true }))
-
-    const { error } = await supabase
-      .from('follows')
-      .insert({ follower_id: user.id, following_id: clip.user_id })
-
-    if (error) {
-      setFollowing((prev) => ({ ...prev, [clip.user_id]: false }))
-      toast.error('Could not follow. Try again.')
-      return
-    }
-
-    toast.success(username ? `Following @${username}` : 'Following', { icon: '✅' })
-
-    await supabase.from('notifications').insert({
-      user_id: clip.user_id,
-      from_user_id: user.id,
-      type: 'follow',
-      clip_id: null,
-      message: 'started following you',
-      read: false,
-    })
+    if (on) toast.success(`Following @${getUsername(clip.user_id)}`)
   }
 
-  function getUsername(userId) {
-    return usernames[userId] || userId?.slice(0, 8) || 'creator'
-  }
+  const getUsername = (id) => creators[id]?.username || 'creator'
 
-  function isVerified(userId) {
-    return verifiedMap[userId] || false
-  }
-
-  function handleCreatorClick(e, clip) {
-    e.stopPropagation()
-    const username = usernames[clip.user_id]
+  function handleCreatorClick(clip) {
+    const username = creators[clip.user_id]?.username
     if (username) navigate(`/u/${username}`)
   }
 
@@ -390,9 +237,9 @@ function Feed() {
     Other: '#00f5ff',
   }
 
-  if (loading) {
+  if (status === 'loading') {
     return (
-      <div className="fixed inset-0 bg-black flex items-center justify-center">
+      <div className="keep-dark fixed inset-0 bg-black flex items-center justify-center">
         <div className="text-center">
           <div className="text-5xl mb-4 animate-bounce">🎮</div>
           <p className="text-cyan-400 text-xs tracking-widest animate-pulse" style={{ fontFamily: 'monospace' }}>
@@ -403,8 +250,24 @@ function Feed() {
     )
   }
 
+  if (status === 'error') {
+    return (
+      <div className="keep-dark fixed inset-0 bg-black flex flex-col items-center justify-center gap-4 text-center px-8">
+        <p className="text-white text-sm">Could not load the feed. Check your connection.</p>
+        <button
+          type="button"
+          onClick={() => { setStatus('loading'); setAttempt((value) => value + 1) }}
+          className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-6 py-3 rounded-lg font-black text-sm tracking-widest"
+          style={{ fontFamily: 'monospace' }}
+        >
+          TRY AGAIN
+        </button>
+      </div>
+    )
+  }
+
   return (
-    <div className="fixed inset-0 bg-black overflow-hidden">
+    <div className="keep-dark fixed inset-0 bg-black overflow-hidden">
       <SEO
         title="Feed"
         description="Scroll through the latest gaming frags on FragBeats."
@@ -415,7 +278,7 @@ function Feed() {
         className="absolute top-0 left-0 right-0 z-50 flex items-center justify-between px-4 pt-4 pb-2"
         style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,0.8), transparent)' }}
       >
-        <button onClick={() => navigate(-1)} className="text-white text-xl w-10 h-10 flex items-center justify-center">
+        <button onClick={goBack} aria-label="Back" className="text-white text-xl w-11 h-11 flex items-center justify-center">
           ←
         </button>
         <div className="font-black text-white tracking-widest text-sm" style={{ fontFamily: 'monospace' }}>
@@ -435,7 +298,7 @@ function Feed() {
         {soundOn ? '🔊 SOUND ON' : '🔇 MUTED'}
       </button>
 
-      <div ref={containerRef} className="h-full overflow-y-scroll" style={{ scrollSnapType: 'y mandatory', scrollBehavior: 'smooth' }}>
+      <div onScroll={handleScroll} className="h-full overflow-y-scroll" style={{ scrollSnapType: 'y mandatory' }}>
         {clips.length === 0 && (
           <div className="flex items-center justify-center px-8 text-center" style={{ height: '100dvh', background: '#040810' }}>
             <div>
@@ -457,28 +320,35 @@ function Feed() {
 
         {clips.map((clip, index) => (
           <div key={clip.id} className="relative w-full flex items-center justify-center" style={{ height: '100dvh', scrollSnapAlign: 'start', background: '#000' }}>
-            <div className="w-full h-full" onClick={() => handleDoubleTap(clip)}>
-              <video
-                ref={(el) => { videoRefs.current[index] = el }}
-                src={clip.video_url}
-                loop
-                muted={!soundOn}
-                playsInline
-                preload="metadata"
-                className="w-full h-full object-cover"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  handleDoubleTap(clip)
-                  if (event.currentTarget.paused) {
-                    event.currentTarget.play().catch(() => {})
-                  } else {
-                    event.currentTarget.pause()
-                  }
-                }}
-              />
+            <div className="w-full h-full" onClick={() => handleTap(clip)}>
+              {broken[clip.id] ? (
+                <div className="w-full h-full flex items-center justify-center text-slate-400 text-sm">
+                  This video could not be played.
+                </div>
+              ) : (
+                <video
+                  ref={(el) => { videoRefs.current[index] = el }}
+                  src={clip.video_url}
+                  poster={clip.thumbnail_url || undefined}
+                  loop
+                  muted
+                  playsInline
+                  preload={Math.abs(index - currentIndex) <= 1 ? 'auto' : 'none'}
+                  className="w-full h-full object-contain"
+                  onPlay={(event) => index === currentIndex && syncBeat(event.currentTarget)}
+                  onPause={(event) => index === currentIndex && syncBeat(event.currentTarget)}
+                  onError={() => setBroken((prev) => ({ ...prev, [clip.id]: true }))}
+                />
+              )}
             </div>
 
-            {heartAnim[clip.id] && (
+            {paused && index === currentIndex && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
+                <div className="w-20 h-20 rounded-full bg-black/60 text-white text-3xl flex items-center justify-center">▶</div>
+              </div>
+            )}
+
+            {heartClip === clip.id && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30">
                 <div className="text-8xl animate-ping" style={{ animationDuration: '0.6s' }}>❤️</div>
               </div>
@@ -508,18 +378,16 @@ function Feed() {
               <div className="flex items-center gap-2">
                 <button
                   className="flex items-center gap-2 pointer-events-auto active:opacity-70 transition-opacity"
-                  onClick={(e) => handleCreatorClick(e, clip)}
+                  onClick={() => handleCreatorClick(clip)}
                 >
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-400 to-purple-500 flex items-center justify-center text-xs font-black text-black">
-                    {getUsername(clip.user_id)[0]?.toUpperCase() || 'G'}
-                  </div>
+                  <Avatar url={creators[clip.user_id]?.avatar_url} name={getUsername(clip.user_id)} className="w-8 h-8 text-xs" />
                   <span className="text-white text-sm font-bold">@{getUsername(clip.user_id)}</span>
-                  {isVerified(clip.user_id) && <span className="text-sm" title="Verified Creator">✅</span>}
+                  {creators[clip.user_id]?.verified && <span className="text-sm" title="Verified Creator">✅</span>}
                 </button>
 
-                {user?.id !== clip.user_id && (
+                {clip.user_id && userId !== clip.user_id && (
                   <button
-                    onClick={(e) => { e.stopPropagation(); handleFollow(clip) }}
+                    onClick={() => handleFollow(clip)}
                     className={`ml-1 px-3 py-1 rounded text-xs font-black tracking-widest pointer-events-auto transition-all duration-200 ${
                       following[clip.user_id]
                         ? 'border border-white/30 text-white/70'
@@ -539,13 +407,13 @@ function Feed() {
                 </div>
               )}
 
-              <p className="text-white/30 text-xs mt-2">
-                {soundOn ? 'Tap video to pause' : 'Tap 🔇 to turn sound on'}
+              <p className="text-white/60 text-xs mt-2">
+                Tap to pause · double tap to like{index === 0 && ' · swipe up for more'}
               </p>
             </div>
 
             <div className="absolute right-3 bottom-24 flex flex-col items-center gap-5">
-              <button onClick={() => handleLike(clip)} className="flex flex-col items-center gap-1 group">
+              <button onClick={() => handleLike(clip)} aria-label={likes[clip.id] ? 'Unlike' : 'Like'} className="flex flex-col items-center gap-1 group">
                 <div
                   className={`w-12 h-12 rounded-full flex items-center justify-center text-2xl transition-all duration-200 ${
                     likes[clip.id] ? 'scale-110' : 'group-hover:scale-110'
@@ -555,7 +423,7 @@ function Feed() {
                   {likes[clip.id] ? '❤️' : '🤍'}
                 </div>
                 <span className="text-white text-xs font-bold">
-                  {likeCounts[clip.id] > 999 ? `${(likeCounts[clip.id] / 1000).toFixed(1)}K` : likeCounts[clip.id] || 0}
+                  {clip.likes > 999 ? `${(clip.likes / 1000).toFixed(1)}K` : clip.likes || 0}
                 </span>
               </button>
 
@@ -568,9 +436,7 @@ function Feed() {
 
               <button onClick={() => handleBookmark(clip)} className="flex flex-col items-center gap-1 group">
                 <div
-                  className={`w-12 h-12 rounded-full flex items-center justify-center text-2xl transition-all duration-200 ${
-                    bookmarkAnim[clip.id] ? 'scale-125' : 'group-hover:scale-110'
-                  }`}
+                  className={`w-12 h-12 rounded-full flex items-center justify-center text-2xl transition-all duration-200 group-hover:scale-110`}
                   style={{ background: bookmarks[clip.id] ? 'rgba(251,191,36,0.2)' : 'rgba(255,255,255,0.1)' }}
                 >
                   {bookmarks[clip.id] ? '🔖' : '📌'}
@@ -594,13 +460,6 @@ function Feed() {
                 </span>
               </div>
             </div>
-
-            {index === 0 && currentIndex === 0 && (
-              <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 animate-bounce pointer-events-none">
-                <span className="text-white/50 text-xs tracking-widest">SCROLL</span>
-                <span className="text-white/50 text-lg">↓</span>
-              </div>
-            )}
           </div>
         ))}
 

@@ -16,129 +16,51 @@ No noise. No dancing. Just frags and vibes.
 
 ## ✨ Features
 
-- 🔐 **Real Auth** — Supabase email login/signup with username
-- 📤 **3-Step Upload Flow** — Title, Game, Music in one smooth flow
-- 🎬 **Explore Page** — Infinite scroll, game filters, real-time search
-- ❤️ **Likes System** — Real like/unlike stored in database
-- 💬 **Comments** — Real comments per clip stored in database
-- 👤 **Profile Page** — Your clips, stats, total views and likes
-- 🎵 **Music Library** — 12 lo-fi tracks with mini player on every page
-- 🏆 **Leaderboard** — Top creators and clips
-- 🔔 **Notifications** — Likes, comments, follows
-- 📊 **Analytics** — Performance stats with SVG charts
-- 🌙 **Dark / Light Mode** — React Context powered
-- 📱 **PWA** — Installable on mobile like a native app
-- 🔒 **RLS Enabled** — Row Level Security on all Supabase tables
+- 🔐 **Accounts** — email login with a unique username, onboarding, account deletion
+- 📤 **Upload** — video up to 50 MB, automatic thumbnail, game, title and beat
+- ▶ **Feed** — full-screen vertical feed, tap to pause, double tap to like
+- 🎵 **Music** — 8 original loops (`public/audio`) that play with the clip and in the mini player
+- 🎬 **Explore, Collections, Search** — filters, shelves by game, clips and creators
+- ❤️ **Likes, comments, saves, follows, reports**
+- 🔔 **Notifications** — live badge, optional alerts on the device
+- 📊 **Analytics and leaderboard**
+- 🌙 **Dark and light theme**
+- 📱 **PWA** — installable, opens offline
 
 ---
 
-## 🛠️ Tech Stack
+## 🛠️ Tech stack
 
-| Layer | Technology |
-|-------|-----------|
-| Frontend | React + Vite |
-| Styling | Tailwind CSS |
-| Routing | React Router DOM |
-| State | React Context API |
-| Backend | Supabase (Auth + DB + Storage) |
-| Deployment | Vercel |
-| PWA | Vite PWA Plugin |
+React, Vite, Tailwind CSS, React Router, Supabase (auth, database, storage), Vercel.
 
 ---
 
-## 🗄️ Database Schema
+## 🗄️ Database
 
-```
-clips       — id, title, game, music, emoji, color, views, likes, user_id
-profiles    — user_id, username, email, avatar_url, bio
-clip_likes  — id, user_id, clip_id (unique constraint)
-comments    — id, user_id, clip_id, text, created_at
-```
+The migrations are in `supabase/migrations`. The rules that matter:
 
----
+- Likes and views are counted by the database, never by the app.
+- Notifications are written by database triggers, never by the app.
+- Email addresses and the verified badge cannot be read or changed through the public API.
+- Everyone can delete only their own clips, comments and files. File names start with the owner's user id.
+- Waitlist entries and contact messages are in the tables `waitlist` and `contact_messages`. Read them in the Supabase dashboard.
 
-## 📁 Project Structure
-
-```
-src/
-├── components/
-│   ├── Navbar.jsx
-│   ├── Hero.jsx
-│   ├── Features.jsx
-│   ├── Trending.jsx
-│   ├── Footer.jsx
-│   ├── CommentModal.jsx
-│   ├── ShareModal.jsx
-│   ├── MusicPlayer.jsx
-│   ├── SkeletonCard.jsx
-│   ├── PageLoader.jsx
-│   ├── ScrollToTop.jsx
-│   └── ProtectedRoute.jsx
-├── pages/
-│   ├── Home.jsx
-│   ├── Auth.jsx
-│   ├── Explore.jsx
-│   ├── Upload.jsx
-│   ├── Profile.jsx
-│   ├── ClipDetail.jsx
-│   ├── Music.jsx
-│   ├── Search.jsx
-│   ├── Leaderboard.jsx
-│   ├── Notifications.jsx
-│   ├── Analytics.jsx
-│   ├── Settings.jsx
-│   ├── Pricing.jsx
-│   ├── Blog.jsx
-│   ├── About.jsx
-│   ├── Waitlist.jsx
-│   ├── Terms.jsx
-│   └── NotFound.jsx
-├── context/
-│   ├── AuthContext.jsx
-│   └── ThemeContext.jsx
-└── lib/
-    └── supabase.js
-```
+To give a creator the verified badge, set `verified` in the `profiles` table in the Supabase dashboard.
 
 ---
 
-## ⚡ Getting Started
+## ⚡ Run it
 
 ```bash
-# Clone the repo
-git clone https://github.com/Amanulla4/fragbeats.git
-cd fragbeats
-
-# Install dependencies
 npm install
-
-# Add environment variables
-cp .env.example .env
-# Add your Supabase URL and anon key
-
-# Run locally
-npm run dev
+npm run dev     # local version
+npm run lint
+npm run build
 ```
 
----
+The Supabase URL and publishable key are in `src/lib/supabase.js`. Both are public by design.
 
-## 🔑 Environment Variables
-
-```env
-VITE_SUPABASE_URL=your_supabase_url
-VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-```
-
----
-
-## 🎯 Roadmap
-
-- [ ] Real video upload to Supabase Storage
-- [ ] Username shown on comments and clips
-- [ ] Follow / unfollow system
-- [ ] Real notifications
-- [ ] Mobile app (React Native)
-- [ ] FragBeats Pro subscription
+Pushing to `main` deploys to [fragbeats.vercel.app](https://fragbeats.vercel.app).
 
 ---
 

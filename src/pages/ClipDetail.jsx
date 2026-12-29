@@ -1,12 +1,18 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import { useNavigate, useParams } from 'react-router-dom'
 import ShareModal from '../components/ShareModal'
 import ReportModal from '../components/ReportModal'
 import { supabase } from '../lib/supabase'
+import { timeAgo } from '../lib/format'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { useClipBeat } from '../context/MusicContext'
+import { commentError, countView, setBookmark, setFollow, setLike } from '../lib/social'
+import { findTrack } from '../lib/tracks'
+import Avatar from '../components/Avatar'
+import Thumb from '../components/Thumb'
 import SEO from '../components/SEO'
 
 const TYPE_GAME_COLOR = {
@@ -21,426 +27,214 @@ const TYPE_GAME_COLOR = {
 function ClipDetail() {
   const navigate = useNavigate()
   const { id } = useParams()
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
   const toast = useToast()
 
+  // The page is mounted fresh for every clip (see the route's key).
   const [clip, setClip] = useState(null)
-  const [clipCreator, setClipCreator] = useState('')
-  const [clipCreatorVerified, setClipCreatorVerified] = useState(false)
+  const [creator, setCreator] = useState(null)
   const [relatedClips, setRelatedClips] = useState([])
   const [loading, setLoading] = useState(true)
+  const [videoBroken, setVideoBroken] = useState(false)
 
   const [liked, setLiked] = useState(false)
   const [likeCount, setLikeCount] = useState(0)
-  const [likeLoading, setLikeLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
 
   const [comments, setComments] = useState([])
   const [commentsLoading, setCommentsLoading] = useState(true)
   const [newComment, setNewComment] = useState('')
   const [posting, setPosting] = useState(false)
-  const [usernames, setUsernames] = useState({})
-  const [verifiedMap, setVerifiedMap] = useState({})
+  const [people, setPeople] = useState({})
 
   const [following, setFollowing] = useState(false)
-  const [followLoading, setFollowLoading] = useState(false)
   const [followerCount, setFollowerCount] = useState(0)
 
   const [bookmarked, setBookmarked] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
 
-  const followerChannelRef = useRef(null)
-  const viewedClipIdRef = useRef(null)
+  const userId = user?.id
+  const creatorId = clip?.user_id
+  const syncBeat = useClipBeat(clip?.music)
 
   useEffect(() => {
-    if (!id) return
+    let active = true
 
-    setClip(null)
-    setLiked(false)
-    setFollowing(false)
-    setBookmarked(false)
-    setClipCreator('')
-    setClipCreatorVerified(false)
-    viewedClipIdRef.current = null
+    async function load() {
+      const { data } = await supabase.from('clips').select('*').eq('id', id).maybeSingle()
+      if (!active) return
 
-    fetchClip()
-    fetchComments()
-  }, [id])
-
-  useEffect(() => {
-    if (!clip) return
-
-    fetchCreatorProfile(clip.user_id)
-    fetchFollowerCount(clip.user_id)
-    subscribeToFollowers(clip.user_id)
-
-    if (user) {
-      checkIfLiked()
-      checkIfFollowing()
-      checkIfBookmarked()
-    }
-
-    return cleanupFollowerChannel
-  }, [clip?.id, user?.id])
-
-  function cleanupFollowerChannel() {
-    if (followerChannelRef.current) {
-      supabase.removeChannel(followerChannelRef.current)
-      followerChannelRef.current = null
-    }
-  }
-
-  function subscribeToFollowers(creatorId) {
-    cleanupFollowerChannel()
-
-    const channel = supabase
-      .channel(`followers:${creatorId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'follows', filter: `following_id=eq.${creatorId}` },
-        () => setFollowerCount((prev) => prev + 1)
-      )
-      .on(
-        'postgres_changes',
-        { event: 'DELETE', schema: 'public', table: 'follows', filter: `following_id=eq.${creatorId}` },
-        () => setFollowerCount((prev) => Math.max(0, prev - 1))
-      )
-      .subscribe()
-
-    followerChannelRef.current = channel
-  }
-
-  async function fetchClip() {
-    setLoading(true)
-
-    const { data, error } = await supabase.from('clips').select('*').eq('id', id).single()
-
-    if (error || !data) {
-      setClip(null)
-      setLoading(false)
-      return
-    }
-
-    const nextViews = (data.views || 0) + 1
-
-    setClip({ ...data, views: nextViews })
-    setLikeCount(data.likes || 0)
-    fetchRelatedClips(data.game, data.id)
-
-    if (viewedClipIdRef.current !== data.id) {
-      viewedClipIdRef.current = data.id
-      await supabase.from('clips').update({ views: nextViews }).eq('id', data.id)
-    }
-
-    setLoading(false)
-  }
-
-  async function fetchCreatorProfile(userId) {
-    const { data } = await supabase
-      .from('profiles')
-      .select('username, verified')
-      .eq('user_id', userId)
-      .single()
-
-    setClipCreator(data?.username || '')
-    setClipCreatorVerified(data?.verified || false)
-  }
-
-  async function fetchFollowerCount(userId) {
-    const { count } = await supabase
-      .from('follows')
-      .select('*', { count: 'exact', head: true })
-      .eq('following_id', userId)
-
-    setFollowerCount(count || 0)
-  }
-
-  async function fetchRelatedClips(game, currentId) {
-    const { data } = await supabase
-      .from('clips')
-      .select('*')
-      .eq('game', game)
-      .neq('id', currentId)
-      .not('video_url', 'is', null)
-      .order('created_at', { ascending: false })
-      .limit(3)
-
-    setRelatedClips(data || [])
-  }
-
-  async function checkIfLiked() {
-    const { data } = await supabase
-      .from('clip_likes')
-      .select('id')
-      .eq('user_id', user.id)
-      .eq('clip_id', id)
-      .maybeSingle()
-
-    setLiked(Boolean(data))
-  }
-
-  async function checkIfFollowing() {
-    const { data } = await supabase
-      .from('follows')
-      .select('id')
-      .eq('follower_id', user.id)
-      .eq('following_id', clip.user_id)
-      .maybeSingle()
-
-    setFollowing(Boolean(data))
-  }
-
-  async function checkIfBookmarked() {
-    const { data } = await supabase
-      .from('bookmarks')
-      .select('id')
-      .eq('user_id', user.id)
-      .eq('clip_id', id)
-      .maybeSingle()
-
-    setBookmarked(Boolean(data))
-  }
-
-  async function fetchComments() {
-    setCommentsLoading(true)
-
-    const { data } = await supabase
-      .from('comments')
-      .select('*')
-      .eq('clip_id', id)
-      .order('created_at', { ascending: false })
-
-    const commentData = data || []
-    setComments(commentData)
-
-    const uniqueIds = [...new Set(commentData.map((comment) => comment.user_id).filter(Boolean))]
-
-    if (uniqueIds.length > 0) {
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('user_id, username, verified')
-        .in('user_id', uniqueIds)
-
-      if (profiles) {
-        const map = {}
-        const vMap = {}
-
-        profiles.forEach((profile) => {
-          map[profile.user_id] = profile.username
-          vMap[profile.user_id] = profile.verified || false
-        })
-
-        setUsernames(map)
-        setVerifiedMap(vMap)
-      }
-    }
-
-    setCommentsLoading(false)
-  }
-
-  async function sendNotification(toUserId, type, message) {
-    if (!user || !toUserId || user.id === toUserId) return
-
-    await supabase.from('notifications').insert({
-      user_id: toUserId,
-      from_user_id: user.id,
-      type,
-      clip_id: type === 'follow' ? null : Number(id),
-      message,
-      read: false,
-    })
-  }
-
-  async function handleLike() {
-    if (!user) {
-      navigate('/auth')
-      return
-    }
-
-    if (likeLoading) return
-    setLikeLoading(true)
-
-    if (liked) {
-      const prevCount = likeCount
-      const nextCount = Math.max(0, likeCount - 1)
-
-      setLiked(false)
-      setLikeCount(nextCount)
-
-      const { error } = await supabase
-        .from('clip_likes')
-        .delete()
-        .eq('user_id', user.id)
-        .eq('clip_id', id)
-
-      if (error) {
-        setLiked(true)
-        setLikeCount(prevCount)
-        toast.error('Could not unlike. Try again.')
-        setLikeLoading(false)
+      if (!data) {
+        setLoading(false)
         return
       }
 
-      await supabase.from('clips').update({ likes: nextCount }).eq('id', id)
-      setLikeLoading(false)
-      return
+      const counted = data.video_url && countView(data.id)
+      setClip({ ...data, views: (data.views || 0) + (counted ? 1 : 0) })
+      setLikeCount(data.likes || 0)
+      setLoading(false)
+
+      const [profile, followers, related] = await Promise.all([
+        supabase.from('profiles').select('username, verified, avatar_url').eq('user_id', data.user_id).maybeSingle(),
+        supabase.from('follows').select('id', { count: 'exact', head: true }).eq('following_id', data.user_id),
+        supabase
+          .from('clips')
+          .select('*')
+          .eq('game', data.game)
+          .neq('id', data.id)
+          .not('video_url', 'is', null)
+          .order('created_at', { ascending: false })
+          .limit(3),
+      ])
+      if (!active) return
+
+      setCreator(profile.data)
+      setFollowerCount(followers.count || 0)
+      setRelatedClips(related.data || [])
     }
 
-    const prevCount = likeCount
-    const nextCount = likeCount + 1
+    async function loadComments() {
+      const { data } = await supabase
+        .from('comments')
+        .select('*')
+        .eq('clip_id', id)
+        .order('created_at', { ascending: false })
+      const rows = data || []
 
-    setLiked(true)
-    setLikeCount(nextCount)
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('user_id, username, verified, avatar_url')
+        .in('user_id', [...new Set(rows.map((row) => row.user_id))])
+      if (!active) return
 
-    const { error } = await supabase
-      .from('clip_likes')
-      .insert({ user_id: user.id, clip_id: id })
-
-    if (error) {
-      setLiked(false)
-      setLikeCount(prevCount)
-      toast.error('Could not like clip. Try again.')
-      setLikeLoading(false)
-      return
+      setPeople(Object.fromEntries((profiles || []).map((row) => [row.user_id, row])))
+      setComments(rows)
+      setCommentsLoading(false)
     }
 
-    await supabase.from('clips').update({ likes: nextCount }).eq('id', id)
-    await sendNotification(clip.user_id, 'like', `liked your clip "${clip.title}"`)
-    setLikeLoading(false)
+    load()
+    loadComments()
+
+    return () => {
+      active = false
+    }
+  }, [id])
+
+  // What the signed-in player already did with this clip.
+  useEffect(() => {
+    if (!userId || !creatorId) return undefined
+    let active = true
+    const has = (table, match) => supabase.from(table).select('id').match(match).maybeSingle()
+
+    Promise.all([
+      has('clip_likes', { user_id: userId, clip_id: id }),
+      has('bookmarks', { user_id: userId, clip_id: id }),
+      has('follows', { follower_id: userId, following_id: creatorId }),
+    ]).then(([like, bookmark, follow]) => {
+      if (!active) return
+      setLiked(Boolean(like.data))
+      setBookmarked(Boolean(bookmark.data))
+      setFollowing(Boolean(follow.data))
+    })
+
+    return () => {
+      active = false
+    }
+  }, [id, userId, creatorId])
+
+  const creatorName = creator?.username || 'creator'
+
+  const goToLogin = () => navigate('/auth', { state: { from: `/clip/${id}` } })
+
+  async function handleLike() {
+    if (!user) return goToLogin()
+    if (busy) return
+    setBusy(true)
+
+    const on = !liked
+    const show = (value) => {
+      setLiked(value)
+      setLikeCount((count) => Math.max(0, count + (value ? 1 : -1)))
+    }
+
+    show(on)
+    if (await setLike(user.id, clip.id, on)) {
+      show(!on)
+      toast.error(on ? 'Could not like clip. Try again.' : 'Could not unlike. Try again.')
+    }
+    setBusy(false)
   }
 
   async function handleFollow() {
-    if (!user) {
-      navigate('/auth')
-      return
+    if (!user) return goToLogin()
+    if (busy) return
+    setBusy(true)
+
+    const on = !following
+    const show = (value) => {
+      setFollowing(value)
+      setFollowerCount((count) => Math.max(0, count + (value ? 1 : -1)))
     }
 
-    if (followLoading || user.id === clip?.user_id) return
-    setFollowLoading(true)
-
-    if (following) {
-      setFollowing(false)
-
-      const { error } = await supabase
-        .from('follows')
-        .delete()
-        .eq('follower_id', user.id)
-        .eq('following_id', clip.user_id)
-
-      if (error) {
-        setFollowing(true)
-        toast.error('Could not unfollow. Try again.')
-      }
-
-      setFollowLoading(false)
-      return
+    show(on)
+    if (await setFollow(user.id, clip.user_id, on)) {
+      show(!on)
+      toast.error(on ? 'Could not follow. Try again.' : 'Could not unfollow. Try again.')
+    } else if (on) {
+      toast.success(`Following @${creatorName}`)
     }
-
-    setFollowing(true)
-
-    const { error } = await supabase
-      .from('follows')
-      .insert({ follower_id: user.id, following_id: clip.user_id })
-
-    if (error) {
-      setFollowing(false)
-      toast.error('Could not follow. Try again.')
-      setFollowLoading(false)
-      return
-    }
-
-    toast.success(clipCreator ? `Following @${clipCreator}` : 'Following', { icon: '✅' })
-    await sendNotification(clip.user_id, 'follow', 'started following you')
-    setFollowLoading(false)
+    setBusy(false)
   }
 
   async function handleBookmark() {
-    if (!user) {
-      navigate('/auth')
-      return
-    }
+    if (!user) return goToLogin()
+    if (busy) return
+    setBusy(true)
 
-    if (bookmarked) {
-      setBookmarked(false)
-
-      const { error } = await supabase.from('bookmarks').delete().eq('user_id', user.id).eq('clip_id', id)
-
-      if (error) {
-        setBookmarked(true)
-        toast.error('Could not remove bookmark.')
-        return
-      }
-
+    const on = !bookmarked
+    setBookmarked(on)
+    if (await setBookmark(user.id, clip.id, on)) {
+      setBookmarked(!on)
+      toast.error(on ? 'Could not save clip.' : 'Could not remove bookmark.')
+    } else if (on) {
+      toast.success('Saved to your collection', { icon: '🔖' })
+    } else {
       toast.show('Removed from saved', { icon: '🗑️' })
-      return
     }
-
-    setBookmarked(true)
-
-    const { error } = await supabase.from('bookmarks').insert({ user_id: user.id, clip_id: Number(id) })
-
-    if (error) {
-      setBookmarked(false)
-      toast.error('Could not save clip.')
-      return
-    }
-
-    toast.success('Saved to your collection', { icon: '🔖' })
+    setBusy(false)
   }
 
   async function handleComment() {
-    if (!user) {
-      navigate('/auth')
-      return
-    }
+    if (!user) return goToLogin()
 
     const text = newComment.trim()
     if (!text || posting) return
     setPosting(true)
 
-    const tempId = `temp-${Date.now()}`
-    const optimisticComment = {
-      id: tempId,
-      user_id: user.id,
-      clip_id: Number(id),
-      text,
-      created_at: new Date().toISOString(),
-    }
-
-    setComments((prev) => [optimisticComment, ...prev])
-    setNewComment('')
-
     const { data, error } = await supabase
       .from('comments')
-      .insert({ user_id: user.id, clip_id: Number(id), text })
+      .insert({ user_id: user.id, clip_id: clip.id, text })
       .select()
       .single()
 
-    if (error || !data) {
-      setComments((prev) => prev.filter((comment) => comment.id !== tempId))
-      setNewComment(text)
-      toast.error('Could not post comment. Try again.')
-      setPosting(false)
+    if (error) {
+      toast.error(commentError(error))
+    } else {
+      setPeople((prev) => ({ ...prev, [user.id]: prev[user.id] || profile }))
+      setComments((prev) => [data, ...prev])
+      setNewComment('')
+    }
+    setPosting(false)
+  }
+
+  async function handleDeleteComment(comment) {
+    const { error } = await supabase.from('comments').delete().eq('id', comment.id)
+    if (error) {
+      toast.error('Could not delete comment.')
       return
     }
-
-    setComments((prev) => prev.map((comment) => (comment.id === tempId ? data : comment)))
-
-    if (!usernames[user.id]) {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('username, verified')
-        .eq('user_id', user.id)
-        .single()
-
-      if (profile?.username) {
-        setUsernames((prev) => ({ ...prev, [user.id]: profile.username }))
-        setVerifiedMap((prev) => ({ ...prev, [user.id]: profile.verified || false }))
-      }
-    }
-
-    await sendNotification(clip.user_id, 'comment', `commented on your clip "${clip.title}"`)
-    setPosting(false)
+    setComments((prev) => prev.filter((item) => item.id !== comment.id))
   }
 
   function handleWhatsAppShare() {
@@ -449,21 +243,7 @@ function ClipDetail() {
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
   }
 
-  function getUsername(userId) {
-    return usernames[userId] || userId?.slice(0, 8) || 'user'
-  }
-
-  function isVerified(userId) {
-    return verifiedMap[userId] || false
-  }
-
-  function formatTime(timestamp) {
-    const diff = Math.floor((Date.now() - new Date(timestamp).getTime()) / 1000)
-    if (diff < 60) return 'just now'
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-    return `${Math.floor(diff / 86400)}d ago`
-  }
+  const getUsername = (authorId) => people[authorId]?.username || 'player'
 
   if (loading) {
     return (
@@ -493,7 +273,7 @@ function ClipDetail() {
   }
 
   const isOwnClip = user?.id === clip.user_id
-  const creatorName = clipCreator || clip.user_id?.slice(0, 8) || 'creator'
+  
   const accentColor = TYPE_GAME_COLOR[clip.game] || clip.color || '#00f5ff'
 
   return (
@@ -512,27 +292,38 @@ function ClipDetail() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2">
             <div
-              className="w-full aspect-video bg-[#0b1425] rounded-xl border border-cyan-500/20 flex items-center justify-center relative overflow-hidden mb-4"
-              style={{ background: `linear-gradient(135deg, #0b1425, ${accentColor}11)` }}
+              className="keep-dark w-full aspect-video bg-black rounded-xl border border-cyan-500/20 flex items-center justify-center overflow-hidden mb-4"
+              style={{ borderColor: `${accentColor}44` }}
             >
-              {clip.video_url ? (
-                <video src={clip.video_url} controls playsInline className="w-full h-full object-cover rounded-xl" />
+              {clip.video_url && !videoBroken ? (
+                <video
+                  src={clip.video_url}
+                  poster={clip.thumbnail_url || undefined}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="w-full h-full object-contain"
+                  onPlay={(event) => syncBeat(event.currentTarget)}
+                  onPause={(event) => syncBeat(event.currentTarget)}
+                  onVolumeChange={(event) => syncBeat(event.currentTarget)}
+                  onError={() => setVideoBroken(true)}
+                />
               ) : (
-                <div className="text-8xl">{clip.emoji || '🎮'}</div>
-              )}
-
-              <div className="absolute bottom-4 left-4 right-4 bg-black/60 backdrop-blur-sm rounded-lg px-4 py-2 flex items-center gap-3">
-                <span className="text-lg">🎵</span>
-                <div className="flex-1 min-w-0">
-                  <div className="text-white text-xs font-bold truncate">
-                    {clip.music || 'No music selected'}
-                  </div>
-                  <div className="w-full h-1 bg-white/20 rounded-full mt-1">
-                    <div className="w-1/3 h-full bg-gradient-to-r from-cyan-400 to-purple-500 rounded-full" />
-                  </div>
+                <div className="text-center px-6">
+                  <div className="text-5xl mb-3">{clip.emoji || '🎮'}</div>
+                  <p className="text-slate-400 text-sm">
+                    {clip.video_url ? 'This video could not be played.' : 'This video is no longer available.'}
+                  </p>
                 </div>
-              </div>
+              )}
             </div>
+
+            {clip.music && (
+              <p className="text-slate-400 text-sm mb-4">
+                🎵 {clip.music}
+                {findTrack(clip.music) && ' · plays with the video'}
+              </p>
+            )}
 
             <div className="mb-6">
               <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-4">
@@ -541,7 +332,7 @@ function ClipDetail() {
                     {clip.title} {clip.emoji}
                   </h1>
                   <div className="flex flex-wrap items-center gap-3 text-slate-500 text-sm">
-                    <span>👁 {clip.views || 0} views</span>
+                    <span>👁 {clip.views || 0} {clip.views === 1 ? 'view' : 'views'}</span>
                     <span>•</span>
                     <span className="text-cyan-400 font-bold">{clip.game}</span>
                     <span>•</span>
@@ -552,7 +343,8 @@ function ClipDetail() {
                 <div className="flex gap-2 flex-shrink-0 flex-wrap">
                   <button
                     onClick={handleLike}
-                    disabled={likeLoading}
+                    disabled={busy}
+                    aria-label={liked ? 'Unlike' : 'Like'}
                     className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm transition-all duration-200 disabled:opacity-50 ${
                       liked
                         ? 'border-pink-400 text-pink-400 bg-pink-400/10'
@@ -564,6 +356,7 @@ function ClipDetail() {
 
                   <button
                     onClick={handleBookmark}
+                    aria-label={bookmarked ? 'Remove from saved' : 'Save'}
                     className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm transition-all duration-200 ${
                       bookmarked
                         ? 'border-yellow-400 text-yellow-400 bg-yellow-400/10'
@@ -592,7 +385,7 @@ function ClipDetail() {
                     🔗 Link
                   </button>
 
-                  {user && !isOwnClip && (
+                  {!isOwnClip && (
                     <button
                       onClick={() => setReportOpen(true)}
                       className="flex items-center gap-2 px-4 py-2 rounded-lg border text-sm transition-all duration-200 hover:brightness-110"
@@ -612,24 +405,21 @@ function ClipDetail() {
                 <button
                   type="button"
                   className="flex items-center gap-3 group active:opacity-70 transition-opacity text-left"
-                  onClick={() => clipCreator && navigate(`/u/${clipCreator}`)}
-                  style={{ cursor: clipCreator ? 'pointer' : 'default' }}
+                  onClick={() => creator && navigate(`/u/${creator.username}`)}
+                  style={{ cursor: creator ? 'pointer' : 'default' }}
                 >
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-br from-cyan-400 to-purple-500 flex items-center justify-center text-xl">
-                    🎮
-                  </div>
+                  <Avatar url={creator?.avatar_url} name={creatorName} className="w-12 h-12 text-xl" />
 
                   <div>
                     <div className="flex items-center gap-1">
                       <div className="text-cyan-400 font-bold text-sm group-hover:text-cyan-300 transition-colors">
                         @{creatorName}
                       </div>
-                      {clipCreatorVerified && <span title="Verified Creator" className="text-sm">✅</span>}
+                      {creator?.verified && <span title="Verified Creator" className="text-sm">✅</span>}
                     </div>
 
                     <div className="flex items-center gap-1 text-slate-500 text-xs">
-                      <span>{followerCount} followers</span>
-                      <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse ml-1" title="Live" />
+                      <span>{followerCount} {followerCount === 1 ? 'follower' : 'followers'}</span>
                     </div>
                   </div>
                 </button>
@@ -637,7 +427,7 @@ function ClipDetail() {
                 {!isOwnClip ? (
                   <button
                     onClick={handleFollow}
-                    disabled={followLoading}
+                    disabled={busy}
                     className={`px-4 py-2 rounded-lg text-xs font-black tracking-widest transition-all duration-200 disabled:opacity-50 ${
                       following
                         ? 'border border-cyan-500/20 text-slate-400 hover:border-red-400 hover:text-red-400'
@@ -645,7 +435,7 @@ function ClipDetail() {
                     }`}
                     style={{ fontFamily: 'monospace' }}
                   >
-                    {followLoading ? '...' : following ? 'Following ✓' : 'Follow'}
+                    {following ? 'Following ✓' : 'Follow'}
                   </button>
                 ) : (
                   <span className="text-slate-600 text-xs tracking-widest">Your clip</span>
@@ -659,24 +449,25 @@ function ClipDetail() {
               </h3>
 
               <div className="flex gap-3 mb-6">
-                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-400 to-purple-500 flex items-center justify-center text-sm flex-shrink-0">
-                  🎮
-                </div>
+                <Avatar url={profile?.avatar_url} name={profile?.username} className="w-9 h-9 text-sm" />
 
-                <div className="flex-1 flex gap-2">
+                <div className="flex-1 min-w-0 flex gap-2">
                   <input
                     type="text"
                     placeholder={user ? 'Drop a comment...' : 'Login to comment...'}
                     value={newComment}
                     onChange={(event) => setNewComment(event.target.value)}
                     onKeyDown={(event) => event.key === 'Enter' && handleComment()}
-                    disabled={!user || posting}
-                    className="flex-1 bg-[#0b1425] border border-cyan-500/20 rounded-lg px-4 py-2 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600 disabled:opacity-50"
+                    readOnly={!user}
+                    onClick={() => !user && goToLogin()}
+                    maxLength={500}
+                    aria-label="Comment"
+                    className="min-w-0 flex-1 bg-[#0b1425] border border-cyan-500/20 rounded-lg px-4 py-2 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600 disabled:opacity-50"
                   />
 
                   <button
                     onClick={handleComment}
-                    disabled={!user || posting || !newComment.trim()}
+                    disabled={posting || (user && !newComment.trim())}
                     className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-4 py-2 rounded-lg font-black text-xs tracking-widest hover:brightness-110 transition-all duration-200 disabled:opacity-50"
                     style={{ fontFamily: 'monospace' }}
                   >
@@ -710,21 +501,23 @@ function ClipDetail() {
                   {comments.map((comment) => (
                     <div
                       key={comment.id}
-                      className={`flex gap-3 ${String(comment.id).startsWith('temp-') ? 'opacity-60' : ''}`}
+                      className="flex gap-3"
                     >
-                      <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-400 to-purple-500 flex items-center justify-center text-xs font-black text-black flex-shrink-0">
-                        {getUsername(comment.user_id)[0].toUpperCase()}
-                      </div>
+                      <Avatar
+                        url={people[comment.user_id]?.avatar_url}
+                        name={getUsername(comment.user_id)}
+                        className="w-9 h-9 text-xs"
+                      />
 
                       <div className="flex-1 bg-[#0b1425] border border-cyan-500/10 rounded-lg px-4 py-3">
                         <div className="flex items-center gap-2 mb-1">
-                          {usernames[comment.user_id] ? (
+                          {people[comment.user_id] ? (
                             <button
                               type="button"
                               className="text-cyan-400 text-xs font-bold hover:text-cyan-300 transition-colors"
-                              onClick={() => navigate(`/u/${usernames[comment.user_id]}`)}
+                              onClick={() => navigate(`/u/${people[comment.user_id].username}`)}
                             >
-                              @{usernames[comment.user_id]}
+                              @{people[comment.user_id].username}
                             </button>
                           ) : (
                             <span className="text-cyan-400 text-xs font-bold">
@@ -732,14 +525,24 @@ function ClipDetail() {
                             </span>
                           )}
 
-                          {isVerified(comment.user_id) && <span className="text-xs">✅</span>}
+                          {people[comment.user_id]?.verified && <span className="text-xs">✅</span>}
 
                           <span className="text-slate-600 text-xs">
-                            {String(comment.id).startsWith('temp-') ? 'posting...' : formatTime(comment.created_at)}
+                            {timeAgo(comment.created_at)}
                           </span>
+
+                          {comment.user_id === userId && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteComment(comment)}
+                              className="ml-auto text-slate-500 text-xs hover:text-red-400 px-2 py-1"
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
 
-                        <p className="text-slate-300 text-sm">{comment.text}</p>
+                        <p className="text-slate-300 text-sm break-words">{comment.text}</p>
                       </div>
                     </div>
                   ))}
@@ -768,11 +571,7 @@ function ClipDetail() {
                     className="h-24 flex items-center justify-center relative overflow-hidden"
                     style={{ background: `linear-gradient(135deg, #0b1425, ${related.color || '#00f5ff'}22)` }}
                   >
-                    {related.thumbnail_url ? (
-                      <img src={related.thumbnail_url} alt={related.title} className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-4xl">{related.emoji || '🎮'}</span>
-                    )}
+                    <Thumb clip={related} className="text-4xl" />
 
                     <div className="absolute w-10 h-10 rounded-full border-2 border-white/20 bg-black/50 flex items-center justify-center text-sm group-hover:border-cyan-400/60 transition-all duration-300">
                       ▶

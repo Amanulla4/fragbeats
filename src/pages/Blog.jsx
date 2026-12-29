@@ -4,80 +4,56 @@ import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import SEO from '../components/SEO'
 
-const CATEGORIES = ['All', 'Updates', 'Gaming', 'Music', 'Creator Tips']
+const CATEGORIES = ['All', 'Updates', 'Music', 'Creator Tips']
 
 const POSTS = [
   {
     id: 1,
     category: 'Updates',
-    title: 'FragBeats is officially live! 🚀',
-    excerpt: 'After months of building, FragBeats is finally here. The platform where gaming clips meet lo-fi music is now open for everyone.',
-    author: 'Aman Pathan',
-    date: 'Jan 15, 2025',
-    readTime: '3 min read',
+    title: 'FragBeats is live 🚀',
+    excerpt: 'Gaming clips and beats now have one home. Here is what you can do today.',
+    body: [
+      'FragBeats is a place for short gaming clips. Upload a clip of up to 50 MB, choose the game, and pick one of our original beats to play with it.',
+      'People can like, comment on, save and share your clip, and follow you for the next one. Your Analytics page shows how each clip is doing.',
+      'You can also install FragBeats on your phone: open the browser menu and choose “Add to Home screen”.',
+    ],
     emoji: '🚀',
     color: '#00f5ff',
   },
   {
     id: 2,
-    category: 'Gaming',
-    title: 'Top 5 BGMI clips of the month 🎮',
-    excerpt: 'We rounded up the most insane BGMI clips uploaded to FragBeats this month. These frags are absolutely wild.',
-    author: 'FragBeats Team',
-    date: 'Jan 12, 2025',
-    readTime: '5 min read',
-    emoji: '🎮',
-    color: '#00f5ff',
-  },
-  {
-    id: 3,
     category: 'Music',
-    title: 'Why lo-fi music and gaming go perfectly together 🎵',
-    excerpt: 'There is something magical about playing games with lo-fi music in the background. We explore the science behind why it works.',
-    author: 'FragBeats Team',
-    date: 'Jan 10, 2025',
-    readTime: '4 min read',
+    title: 'Why lo-fi and gaming fit together 🎵',
+    excerpt: 'Steady, wordless music leaves room for the game sound that matters.',
+    body: [
+      'Lo-fi beats are steady and have no words, so they sit behind a clip without fighting the footsteps, shots and voice chat.',
+      'Match the beat to the moment. A slow track suits a patient clutch. Something faster, like Gaming Mode or Synthwave Dreams, suits a quick multi-kill.',
+      'On FragBeats the beat plays quieter than your game sound, so the action stays in front.',
+    ],
     emoji: '🎵',
     color: '#bf00ff',
   },
   {
-    id: 4,
+    id: 3,
     category: 'Creator Tips',
-    title: 'How to make your gaming clips go viral 🔥',
-    excerpt: 'We analyzed the top 100 clips on FragBeats and found 5 things they all have in common. Here is what you need to know.',
-    author: 'Aman Pathan',
-    date: 'Jan 8, 2025',
-    readTime: '6 min read',
+    title: 'Five ways to make a better clip 🔥',
+    excerpt: 'Small edits that make people watch to the end.',
+    body: [
+      '1. Start close to the action. Cut the running and looting before the fight.',
+      '2. Keep it short. 15 to 45 seconds is enough for one good moment.',
+      '3. Write a title that says what happens: “1v4 with 10 HP” beats “Nice clip”.',
+      '4. Export in 720p or 1080p as MP4, so it stays under 50 MB and loads fast on mobile data.',
+      '5. Share the link in your squad group first. Early likes and comments help others find it.',
+    ],
     emoji: '🔥',
     color: '#ff6b35',
-  },
-  {
-    id: 5,
-    category: 'Updates',
-    title: 'Introducing FragBeats Pro 💎',
-    excerpt: 'FragBeats Pro is here with unlimited uploads, 100+ lo-fi tracks, advanced analytics and no ads. Here is everything you need to know.',
-    author: 'Aman Pathan',
-    date: 'Jan 5, 2025',
-    readTime: '4 min read',
-    emoji: '💎',
-    color: '#bf00ff',
-  },
-  {
-    id: 6,
-    category: 'Creator Tips',
-    title: 'Best games to clip for maximum views 👀',
-    excerpt: 'Not all games perform equally on FragBeats. We looked at the data and here are the games that get the most views.',
-    author: 'FragBeats Team',
-    date: 'Jan 2, 2025',
-    readTime: '3 min read',
-    emoji: '👀',
-    color: '#00f5ff',
   },
 ]
 
 function Blog() {
   const [activeCategory, setActiveCategory] = useState('All')
   const [search, setSearch] = useState('')
+  const [openId, setOpenId] = useState(null)
 
   const filtered = POSTS.filter(post => {
     const matchCategory = activeCategory === 'All' || post.category === activeCategory
@@ -133,58 +109,44 @@ function Blog() {
           ))}
         </div>
 
-        {/* Featured Post */}
-        {activeCategory === 'All' && search === '' && (
-          <div className="bg-[#0b1425] border border-cyan-500/20 rounded-xl p-8 mb-8 relative overflow-hidden cursor-pointer hover:border-cyan-400/40 transition-all duration-300">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none" />
-            <div className="relative z-10">
-              <div className="flex items-center gap-2 mb-4">
-                <span className="text-cyan-400 text-xs tracking-widest uppercase font-bold">⭐ Featured</span>
-                <span className="text-slate-600 text-xs">•</span>
-                <span className="text-slate-500 text-xs">{POSTS[0].category}</span>
-              </div>
-              <div className="text-6xl mb-4">{POSTS[0].emoji}</div>
-              <h2 className="font-black text-2xl text-white mb-3" style={{ fontFamily: 'monospace' }}>
-                {POSTS[0].title}
-              </h2>
-              <p className="text-slate-400 mb-4 leading-relaxed">{POSTS[0].excerpt}</p>
-              <div className="flex items-center gap-4 text-slate-500 text-xs">
-                <span>✍️ {POSTS[0].author}</span>
-                <span>📅 {POSTS[0].date}</span>
-                <span>⏱ {POSTS[0].readTime}</span>
-              </div>
-            </div>
-          </div>
-        )}
+        <div className="flex flex-col gap-4">
+          {filtered.map((post) => {
+            const open = openId === post.id
 
-        {/* Posts Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.slice(activeCategory === 'All' && search === '' ? 1 : 0).map(post => (
-            <div
-              key={post.id}
-              className="bg-[#0b1425] border border-cyan-500/10 rounded-xl p-6 cursor-pointer hover:border-cyan-400/30 hover:-translate-y-1 transition-all duration-300 group"
-            >
-              <div className="text-4xl mb-4">{post.emoji}</div>
-              <div className="flex items-center gap-2 mb-3">
-                <span
-                  className="text-xs px-2 py-1 rounded font-bold"
-                  style={{ background: `${post.color}22`, color: post.color }}
+            return (
+              <article key={post.id} className="bg-[#0b1425] border border-cyan-500/10 rounded-xl">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setOpenId(open ? null : post.id)}
+                  className="w-full text-left p-6 flex gap-5 items-start"
                 >
-                  {post.category}
-                </span>
-              </div>
-              <h3 className="font-black text-white text-sm mb-2 group-hover:text-cyan-400 transition-colors duration-200" style={{ fontFamily: 'monospace' }}>
-                {post.title}
-              </h3>
-              <p className="text-slate-500 text-xs leading-relaxed mb-4 line-clamp-3">
-                {post.excerpt}
-              </p>
-              <div className="flex items-center justify-between text-slate-600 text-xs">
-                <span>{post.date}</span>
-                <span>{post.readTime}</span>
-              </div>
-            </div>
-          ))}
+                  <span className="text-4xl">{post.emoji}</span>
+                  <span className="flex-1 min-w-0">
+                    <span
+                      className="inline-block text-xs px-2 py-1 rounded font-bold mb-3"
+                      style={{ background: `${post.color}22`, color: post.color }}
+                    >
+                      {post.category}
+                    </span>
+                    <span className="block font-black text-white text-lg mb-2" style={{ fontFamily: 'monospace' }}>
+                      {post.title}
+                    </span>
+                    <span className="block text-slate-400 text-sm">{post.excerpt}</span>
+                    <span className="block text-cyan-400 text-xs font-bold mt-3">{open ? 'Close' : 'Read'}</span>
+                  </span>
+                </button>
+
+                {open && (
+                  <div className="px-6 pb-6 max-w-2xl flex flex-col gap-3 text-slate-300 leading-relaxed">
+                    {post.body.map((paragraph) => (
+                      <p key={paragraph}>{paragraph}</p>
+                    ))}
+                  </div>
+                )}
+              </article>
+            )
+          })}
         </div>
 
         {filtered.length === 0 && (

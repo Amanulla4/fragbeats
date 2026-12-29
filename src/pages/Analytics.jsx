@@ -4,13 +4,15 @@ import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import { supabase } from '../lib/supabase'
+import { formatNum } from '../lib/format'
 import { useAuth } from '../context/AuthContext'
 import SEO from '../components/SEO'
+import Thumb from '../components/Thumb'
 
 const PERIODS = ['7 Days', '30 Days', '90 Days']
 
 function MiniChart({ data, color = '#00f5ff' }) {
-  if (!data || data.length < 2) {
+  if (!data || data.every((value) => value === data[0] && value === 0)) {
     return (
       <div className="w-full h-20 flex items-center justify-center">
         <p className="text-slate-600 text-xs">Not enough data yet</p>
@@ -19,14 +21,13 @@ function MiniChart({ data, color = '#00f5ff' }) {
   }
 
   const max = Math.max(...data)
-  const min = Math.min(...data)
-  const range = max - min || 1
+  const range = max || 1
   const width = 300
   const height = 80
 
   const points = data.map((val, i) => {
     const x = (i / (data.length - 1)) * width
-    const y = height - ((val - min) / range) * (height - 4) - 2
+    const y = height - (val / range) * (height - 4) - 2
     return `${x},${y}`
   }).join(' ')
 
@@ -69,123 +70,75 @@ function StatCard({ icon, label, value, sub, loading }) {
             {value}
           </div>
           <div className="text-slate-500 text-xs mb-1">{label}</div>
-          {sub && <div className="text-xs text-cyan-400/70">{sub}</div>}
+          {sub && <div className="text-xs text-cyan-400">{sub}</div>}
         </>
       )}
     </div>
   )
 }
 
-function fmt(n) {
-  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`
-  return String(n)
-}
-
 function Analytics() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const [period, setPeriod] = useState('7 Days')
-  const [loading, setLoading] = useState(true)
-
-  const [totalViews, setTotalViews] = useState(0)
-  const [totalLikes, setTotalLikes] = useState(0)
-  const [totalComments, setTotalComments] = useState(0)
-  const [followerCount, setFollowerCount] = useState(0)
-  const [clipCount, setClipCount] = useState(0)
-  const [topClips, setTopClips] = useState([])
-  const [viewsChart, setViewsChart] = useState([])
-  const [followersChart, setFollowersChart] = useState([])
+  const [data, setData] = useState(null)
+  const userId = user.id
 
   useEffect(() => {
-    if (user) fetchAnalytics()
-  }, [user])
+    let active = true
 
-  async function fetchAnalytics() {
-    setLoading(true)
-
-    // ── All user's clips ───────────────────────────────────────────────────
-    const { data: clips } = await supabase
-      .from('clips')
-      .select('id, title, views, likes, thumbnail_url, emoji, created_at')
-      .eq('user_id', user.id)
-      .order('views', { ascending: false })
-
-    const clipData = clips || []
-    setClipCount(clipData.length)
-
-    const views = clipData.reduce((sum, c) => sum + (c.views || 0), 0)
-    const likes = clipData.reduce((sum, c) => sum + (c.likes || 0), 0)
-    setTotalViews(views)
-    setTotalLikes(likes)
-    setTopClips(clipData.slice(0, 5))
-
-    // ── Followers ─────────────────────────────────────────────────────────
-    const { count: followers } = await supabase
-      .from('follows')
-      .select('*', { count: 'exact', head: true })
-      .eq('following_id', user.id)
-
-    setFollowerCount(followers || 0)
-
-    // ── Comments on user's clips ───────────────────────────────────────────
-    const clipIds = clipData.map((c) => c.id)
-
-    if (clipIds.length > 0) {
-      const { count: commentCount } = await supabase
+    async function load() {
+      const [clips, follows] = await Promise.all([
+        supabase
+          .from('clips')
+          .select('id, title, views, likes, thumbnail_url, video_url, emoji, created_at')
+          .eq('user_id', userId)
+          .order('views', { ascending: false }),
+        supabase.from('follows').select('created_at').eq('following_id', userId),
+      ])
+      const { count } = await supabase
         .from('comments')
-        .select('*', { count: 'exact', head: true })
-        .in('clip_id', clipIds)
+        .select('id', { count: 'exact', head: true })
+        .in('clip_id', (clips.data || []).map((clip) => clip.id))
 
-      setTotalComments(commentCount || 0)
+      if (active) {
+        setData({ clips: clips.data || [], follows: follows.data || [], comments: count || 0, now: Date.now() })
+      }
     }
 
-    // ── Views chart: views per clip bucketed by created_at ─────────────────
-    // Simple approach: spread clip views across their upload date buckets
-    const days = period === '7 Days' ? 7 : period === '30 Days' ? 30 : 90
-    const now = Date.now()
-    const buckets = Array(days).fill(0)
+    load()
+    return () => {
+      active = false
+    }
+  }, [userId])
 
-    clipData.forEach((clip) => {
-      const age = Math.floor((now - new Date(clip.created_at).getTime()) / (1000 * 60 * 60 * 24))
-      const bucket = days - 1 - Math.min(age, days - 1)
-      buckets[bucket] += clip.views || 0
+  const loading = !data
+  const clips = data?.clips || []
+  const follows = data?.follows || []
+  const days = parseInt(period, 10)
+  const sum = (key) => clips.reduce((total, clip) => total + (clip[key] || 0), 0)
+  const daysAgo = (row) => Math.floor((data.now - new Date(row.created_at).getTime()) / 86400000)
+
+  const totalViews = sum('views')
+  const totalLikes = sum('likes')
+  const totalComments = data?.comments
+  const followerCount = follows.length
+  const clipCount = clips.length
+  const topClips = clips.filter((clip) => clip.video_url).slice(0, 5)
+
+  const viewsChart = Array(days).fill(0)
+  const followersChart = Array(days).fill(0)
+
+  if (data) {
+    clips.forEach((clip) => {
+      const age = daysAgo(clip)
+      if (age < days) viewsChart[days - 1 - Math.max(0, age)] += clip.views || 0
     })
-
-    setViewsChart(buckets)
-
-    // ── Followers chart: simulate growth from follow timestamps ────────────
-    const { data: followData } = await supabase
-      .from('follows')
-      .select('created_at')
-      .eq('following_id', user.id)
-      .order('created_at', { ascending: true })
-
-    const followBuckets = Array(days).fill(0)
-    let runningTotal = 0
-
-    ;(followData || []).forEach((follow) => {
-      const age = Math.floor((now - new Date(follow.created_at).getTime()) / (1000 * 60 * 60 * 24))
-      if (age < days) {
-        const bucket = days - 1 - age
-        followBuckets[bucket]++
-      }
+    // Every day shows how many followers there were in total by then.
+    followersChart.forEach((_, index) => {
+      followersChart[index] = follows.filter((row) => daysAgo(row) >= days - 1 - index).length
     })
-
-    // Convert to cumulative
-    const cumulativeFollowers = followBuckets.map((val) => {
-      runningTotal += val
-      return runningTotal
-    })
-
-    setFollowersChart(cumulativeFollowers.length > 0 ? cumulativeFollowers : [0, 0])
-    setLoading(false)
   }
-
-  // Refetch when period changes
-  useEffect(() => {
-    if (user && !loading) fetchAnalytics()
-  }, [period])
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
@@ -223,17 +176,17 @@ function Analytics() {
 
         {/* Stat cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <StatCard icon="👁" label="Total Views" value={fmt(totalViews)} sub={`${clipCount} clips`} loading={loading} />
-          <StatCard icon="❤️" label="Total Likes" value={fmt(totalLikes)} loading={loading} />
-          <StatCard icon="👤" label="Followers" value={fmt(followerCount)} loading={loading} />
-          <StatCard icon="💬" label="Comments" value={fmt(totalComments)} loading={loading} />
+          <StatCard icon="👁" label="Total Views" value={formatNum(totalViews)} sub={`${clipCount} clips`} loading={loading} />
+          <StatCard icon="❤️" label="Total Likes" value={formatNum(totalLikes)} loading={loading} />
+          <StatCard icon="👤" label="Followers" value={formatNum(followerCount)} loading={loading} />
+          <StatCard icon="💬" label="Comments" value={formatNum(totalComments)} loading={loading} />
         </div>
 
         {/* Views chart */}
         <div className="bg-[#0b1425] border border-cyan-500/10 rounded-xl p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-black text-white tracking-widest text-sm" style={{ fontFamily: 'monospace' }}>
-              VIEWS BY UPLOAD DATE
+              VIEWS OF CLIPS UPLOADED THAT DAY
             </h3>
             <span className="text-cyan-400 text-xs">👁 Views</span>
           </div>
@@ -316,11 +269,7 @@ function Analytics() {
                   </div>
 
                   <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-cyan-500/10 flex items-center justify-center">
-                    {clip.thumbnail_url ? (
-                      <img src={clip.thumbnail_url} alt={clip.title} className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-lg">{clip.emoji || '🎮'}</span>
-                    )}
+                    <Thumb clip={clip} className="text-lg" />
                   </div>
 
                   <div className="flex-1 min-w-0">
@@ -328,8 +277,8 @@ function Analytics() {
                       {clip.title || 'Untitled Clip'}
                     </div>
                     <div className="flex gap-3 text-xs text-slate-500 mt-0.5">
-                      <span>👁 {fmt(clip.views || 0)}</span>
-                      <span>❤️ {fmt(clip.likes || 0)}</span>
+                      <span>👁 {formatNum(clip.views || 0)}</span>
+                      <span>❤️ {formatNum(clip.likes || 0)}</span>
                     </div>
                   </div>
 

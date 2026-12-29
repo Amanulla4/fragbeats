@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import SEO from '../components/SEO'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 
@@ -75,10 +76,13 @@ const PRIVACY = [
 ]
 
 function Terms() {
-  const [activeTab, setActiveTab] = useState('Terms of Service')
+  const [params, setParams] = useSearchParams()
+  const activeTab = TABS[params.get('tab') === 'privacy' ? 1 : 0]
+  const setActiveTab = (tab) => setParams(tab === TABS[1] ? { tab: 'privacy' } : {}, { replace: true })
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
+      <SEO title={activeTab} url="/terms" />
       <Navbar />
 
       <div className="max-w-3xl mx-auto px-8 pt-32 pb-16">

@@ -1,8 +1,9 @@
 // src/pages/Onboarding.jsx
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { isUsernameTaken, isValidUsername } from '../lib/profile'
 import SEO from '../components/SEO'
 
 const GAMES = ['BGMI', 'Valorant', 'Free Fire', 'COD Mobile', 'GTA V', 'Other']
@@ -29,47 +30,36 @@ function Onboarding() {
   const [usernameError, setUsernameError] = useState('')
   const [usernameOk, setUsernameOk] = useState(false)
 
-  function isValidUsername(value) {
-    return /^[a-zA-Z0-9_]{3,20}$/.test(value)
-  }
+  // Checked a moment after the last letter, so NEXT opens without leaving the box.
+  useEffect(() => {
+    if (!isValidUsername(username)) return undefined
+    let active = true
 
-  async function checkUsername(value) {
-    setUsernameOk(false)
-    setUsernameError('')
+    const timer = setTimeout(async () => {
+      try {
+        const taken = await isUsernameTaken(username)
+        if (!active) return
+        setUsernameOk(!taken)
+        setUsernameError(taken ? 'Username already taken' : '')
+      } catch {
+        if (active) setUsernameError('Could not check. Look at your connection and try again.')
+      }
+      if (active) setChecking(false)
+    }, 350)
 
-    if (!value) return
-
-    if (!isValidUsername(value)) {
-      setUsernameError('3–20 chars, letters, numbers and _ only')
-      return
+    return () => {
+      active = false
+      clearTimeout(timer)
     }
-
-    setChecking(true)
-
-    const { data } = await supabase
-      .from('profiles')
-      .select('username')
-      .eq('username', value)
-      .maybeSingle()
-
-    setChecking(false)
-
-    if (data) {
-      setUsernameError('Username already taken')
-    } else {
-      setUsernameOk(true)
-    }
-  }
+  }, [username])
 
   function handleUsernameChange(e) {
     const value = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '')
+    if (value === username) return
     setUsername(value)
     setUsernameOk(false)
     setUsernameError('')
-  }
-
-  function handleUsernameBlur() {
-    checkUsername(username)
+    setChecking(isValidUsername(value))
   }
 
   function toggleGame(game) {
@@ -90,13 +80,13 @@ function Onboarding() {
         bio: favoriteGames.length > 0
           ? `I play ${favoriteGames.join(', ')}`
           : '',
-        avatar_url: null,
-        verified: false,
       }, { onConflict: 'user_id' })
 
     if (error) {
       setSaving(false)
-      setUsernameError('Could not save. Please try again.')
+      setUsernameOk(false)
+      setUsernameError(error.code === '23505' ? 'Username already taken' : 'Could not save. Please try again.')
+      setStep(1)
       return
     }
 
@@ -107,7 +97,7 @@ function Onboarding() {
   return (
     <div
       className="min-h-screen flex items-center justify-center px-5 py-12"
-      style={{ background: '#040810' }}
+      style={{ background: 'var(--bg)' }}
     >
       <SEO title="Welcome to FragBeats" url="/onboarding" />
 
@@ -182,8 +172,7 @@ function Onboarding() {
                 placeholder="fragking99"
                 value={username}
                 onChange={handleUsernameChange}
-                onBlur={handleUsernameBlur}
-                maxLength={20}
+                    maxLength={20}
                 autoComplete="off"
                 autoCapitalize="none"
                 className={`w-full bg-[#040810] rounded-lg pl-8 pr-10 py-3 text-white text-sm outline-none transition-colors duration-200 placeholder-slate-600 border ${

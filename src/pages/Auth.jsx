@@ -1,6 +1,9 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
+import { USERNAME_HELP, cleanUsername, isUsernameTaken, isValidUsername } from '../lib/profile'
+import SEO from '../components/SEO'
 
 function Auth() {
   const [isLogin, setIsLogin] = useState(true)
@@ -11,48 +14,60 @@ function Auth() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const navigate = useNavigate()
+  const { user, refreshProfile } = useAuth()
+  const from = useLocation().state?.from || '/explore'
 
-  const handleSubmit = async () => {
+  if (user && !loading) return <Navigate to={from} replace />
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
     setError('')
-    setSuccess('')
     setLoading(true)
 
     try {
       if (isLogin) {
-        const { error } = await supabase.auth.signInWithPassword({ email, password })
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
         if (error) throw error
-        setSuccess('Login successful! 🎮')
-        setTimeout(() => navigate('/explore'), 1000)
-      } else {
-        if (!username.trim()) throw new Error('Username is required')
-
-        const { data, error } = await supabase.auth.signUp({ email, password })
-        if (error) throw error
-
-        // Save username + user_id to profiles table
-        if (data?.user) {
-          const { error: profileError } = await supabase
-            .from('profiles')
-            .insert({
-              user_id: data.user.id,
-              username: username.trim().toLowerCase().replace(/\s+/g, '_'),
-              email: email,
-            })
-          if (profileError) console.error('Profile save error:', profileError)
-        }
-
-        setSuccess('Account created! Welcome to FragBeats 🔥')
-        setTimeout(() => navigate('/explore'), 1000)
+        navigate(from, { replace: true })
+        return
       }
+
+      const name = cleanUsername(username)
+      if (!isValidUsername(name)) throw new Error(`Username: ${USERNAME_HELP}`)
+      if (await isUsernameTaken(name)) throw new Error('That username is already taken.')
+
+      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password })
+      if (error) throw error
+      if (!data.session) {
+        setIsLogin(true)
+        setLoading(false)
+        setSuccess('Account created. Confirm it with the link in your email, then log in.')
+        return
+      }
+
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .insert({ user_id: data.user.id, username: name })
+      if (profileError) console.error('Profile save error:', profileError.message)
+
+      await refreshProfile(data.user.id)
+      // Without a saved name, onboarding asks for it again.
+      navigate(profileError ? '/onboarding' : from, { replace: true })
     } catch (err) {
-      setError(err.message)
-    } finally {
+      setError(
+        {
+          'Invalid login credentials': 'Wrong email or password.',
+          'User already registered': 'This email already has an account. Log in instead.',
+          'Failed to fetch': 'No connection. Check your internet and try again.',
+        }[err.message] || err.message
+      )
       setLoading(false)
     }
   }
 
   return (
     <div className="min-h-screen bg-[#040810] flex items-center justify-center px-4 relative overflow-hidden">
+      <SEO title={isLogin ? 'Log in' : 'Sign up'} url="/auth" />
 
       {/* Background Gradients */}
       <div className="absolute inset-0 pointer-events-none">
@@ -71,9 +86,9 @@ function Auth() {
 
         {/* Logo */}
         <div className="text-center mb-8">
-          <div className="font-black text-2xl tracking-widest bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent mb-2" style={{ fontFamily: 'monospace' }}>
+          <Link to="/" className="block font-black text-2xl tracking-widest bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent mb-2" style={{ fontFamily: 'monospace' }}>
             FRAGBEATS
-          </div>
+          </Link>
           <p className="text-slate-400 text-sm">
             {isLogin ? 'Welcome back, gamer 🎮' : 'Join the community 🔥'}
           </p>
@@ -110,27 +125,31 @@ function Auth() {
         )}
 
         {/* Form */}
-        <div className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
 
           {!isLogin && (
             <div>
-              <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block">Username</label>
+              <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block" htmlFor="username">Username</label>
               <input
                 type="text"
+                id="username"
+                required maxLength={20} autoCapitalize="none" autoComplete="username"
                 placeholder="your_gamer_tag"
                 value={username}
                 onChange={e => setUsername(e.target.value)}
                 className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
               />
-              <p className="text-slate-600 text-xs mt-1">Spaces will be replaced with underscores</p>
+              <p className="text-slate-600 text-xs mt-1">{USERNAME_HELP}</p>
             </div>
           )}
 
           <div>
-            <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block">Email</label>
+            <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block" htmlFor="email">Email</label>
             <input
               type="email"
-              placeholder="you@example.com"
+              id="email"
+                required autoComplete="email"
+                placeholder="you@example.com"
               value={email}
               onChange={e => setEmail(e.target.value)}
               className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
@@ -138,19 +157,20 @@ function Auth() {
           </div>
 
           <div>
-            <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block">Password</label>
+            <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block" htmlFor="password">Password</label>
             <input
               type="password"
-              placeholder="••••••••"
+              id="password"
+                required minLength={isLogin ? undefined : 6} autoComplete={isLogin ? 'current-password' : 'new-password'}
+                placeholder="••••••••"
               value={password}
               onChange={e => setPassword(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleSubmit()}
               className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
             />
           </div>
 
           <button
-            onClick={handleSubmit}
+            type="submit"
             disabled={loading}
             className="w-full bg-gradient-to-r from-cyan-400 to-purple-500 text-black py-3 rounded-lg font-black text-sm tracking-widest hover:brightness-110 hover:-translate-y-1 transition-all duration-300 mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ fontFamily: 'monospace' }}
@@ -158,17 +178,18 @@ function Auth() {
             {loading ? 'LOADING...' : isLogin ? 'LOGIN →' : 'CREATE ACCOUNT →'}
           </button>
 
-        </div>
+        </form>
 
         {/* Bottom text */}
         <p className="text-center text-slate-500 text-xs mt-6">
           {isLogin ? "Don't have an account? " : "Already have an account? "}
-          <span
+          <button
+            type="button"
             onClick={() => { setIsLogin(!isLogin); setError(''); setSuccess('') }}
-            className="text-cyan-400 cursor-pointer hover:underline"
+            className="text-cyan-400 hover:underline py-2"
           >
             {isLogin ? 'Sign Up' : 'Login'}
-          </span>
+          </button>
         </p>
 
       </div>

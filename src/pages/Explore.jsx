@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
@@ -8,7 +8,9 @@ import { SkeletonGrid } from '../components/SkeletonCard'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { setLike } from '../lib/social'
 import SEO from '../components/SEO'
+import Thumb from '../components/Thumb'
 
 const GAMES = ['All', 'BGMI', 'Valorant', 'Free Fire', 'COD Mobile', 'GTA V', 'Other']
 
@@ -25,20 +27,18 @@ function ClipCard({ clip, onLike, liked, onComment, onShare, onClick }) {
   const color = clip.color || gameColors[clip.game] || '#00f5ff'
 
   return (
-    <div className="bg-[#0b1425] border border-cyan-500/10 rounded-lg overflow-hidden cursor-pointer hover:-translate-y-2 transition-all duration-300 hover:border-cyan-400/30 group">
+    <div
+      onClick={onClick}
+      className="bg-[#0b1425] border border-cyan-500/10 rounded-lg overflow-hidden cursor-pointer hover:-translate-y-2 transition-all duration-300 hover:border-cyan-400/30 group"
+    >
       <div
-        onClick={onClick}
         className="h-36 flex items-center justify-center relative overflow-hidden"
         style={{
           background: `linear-gradient(135deg, #0b1425, ${color}22)`,
           borderBottom: `2px solid ${color}33`,
         }}
       >
-        {clip.thumbnail_url ? (
-          <img src={clip.thumbnail_url} alt={clip.title || 'Clip thumbnail'} className="w-full h-full object-cover" />
-        ) : (
-          <span className="text-5xl">{clip.emoji || '🎮'}</span>
-        )}
+        <Thumb clip={clip} className="text-5xl" />
 
         <div className="absolute w-12 h-12 rounded-full border-2 border-white/20 bg-black/50 flex items-center justify-center text-sm backdrop-blur-sm group-hover:border-cyan-400/60 group-hover:scale-110 transition-all duration-300">
           ▶
@@ -64,14 +64,15 @@ function ClipCard({ clip, onLike, liked, onComment, onShare, onClick }) {
         <div className="flex justify-between items-center">
           <span className="text-slate-500 text-xs">👁 {clip.views || 0}</span>
 
-          <div className="flex gap-2">
+          <div className="flex -mr-2">
             <button
               type="button"
               onClick={(event) => {
                 event.stopPropagation()
                 onLike(clip)
               }}
-              className={`text-xs transition-all duration-200 ${
+              aria-label={liked ? 'Unlike' : 'Like'}
+              className={`text-sm px-2 py-2 transition-all duration-200 ${
                 liked ? 'text-pink-400' : 'text-slate-500 hover:text-pink-400'
               }`}
             >
@@ -84,7 +85,8 @@ function ClipCard({ clip, onLike, liked, onComment, onShare, onClick }) {
                 event.stopPropagation()
                 onComment(clip)
               }}
-              className="text-xs text-slate-500 hover:text-cyan-400 transition-all duration-200"
+              aria-label="Comments"
+              className="text-sm px-2 py-2 text-slate-500 hover:text-cyan-400"
             >
               💬
             </button>
@@ -95,7 +97,8 @@ function ClipCard({ clip, onLike, liked, onComment, onShare, onClick }) {
                 event.stopPropagation()
                 onShare(clip)
               }}
-              className="text-xs text-slate-500 hover:text-cyan-400 transition-all duration-200"
+              aria-label="Share"
+              className="text-sm px-2 py-2 text-slate-500 hover:text-cyan-400"
             >
               🔗
             </button>
@@ -113,166 +116,81 @@ function Explore() {
   const [searchParams, setSearchParams] = useSearchParams()
   const loaderRef = useRef(null)
 
-  const initialGame = GAMES.includes(searchParams.get('game')) ? searchParams.get('game') : 'All'
+  const gameFromUrl = searchParams.get('game')
+  const activeGame = GAMES.includes(gameFromUrl) ? gameFromUrl : 'All'
 
-  const [activeGame, setActiveGame] = useState(initialGame)
   const [search, setSearch] = useState('')
   const [liked, setLiked] = useState([])
   const [activeComment, setActiveComment] = useState(null)
   const [activeShare, setActiveShare] = useState(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [status, setStatus] = useState('loading')
+  const [attempt, setAttempt] = useState(0)
   const [visibleCount, setVisibleCount] = useState(8)
-  const [loadingMore, setLoadingMore] = useState(false)
   const [clips, setClips] = useState([])
-
-  useEffect(() => {
-    const gameFromUrl = searchParams.get('game')
-    const nextGame = GAMES.includes(gameFromUrl) ? gameFromUrl : 'All'
-
-    if (nextGame !== activeGame) {
-      setActiveGame(nextGame)
-    }
-  }, [searchParams])
-
-  useEffect(() => {
-    fetchClips()
-  }, [user?.id])
-
-  useEffect(() => {
-    setVisibleCount(8)
-  }, [activeGame, search])
+  const userId = user?.id
 
   function handleGameChange(game) {
-    setActiveGame(game)
-
-    if (game === 'All') {
-      setSearchParams({})
-    } else {
-      setSearchParams({ game })
-    }
+    setVisibleCount(8)
+    setSearchParams(game === 'All' ? {} : { game })
   }
 
-  async function fetchClips() {
-    setIsLoading(true)
+  useEffect(() => {
+    let active = true
 
-    const { data, error } = await supabase
+    supabase
       .from('clips')
       .select('*')
       .not('video_url', 'is', null)
       .order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) console.error('Explore clips error:', error.message)
+        else setClips(data)
+        setStatus(error ? 'error' : 'ready')
+      })
 
-    if (error) {
-      console.error('Explore clips error:', error.message)
-      toast.error('Could not load clips. Please refresh.')
-      setIsLoading(false)
-      return
+    return () => {
+      active = false
     }
-
-    const clipData = (data || []).map((clip) => ({
-      ...clip,
-      color: clip.color || gameColors[clip.game] || '#00f5ff',
-    }))
-
-    setClips(clipData)
-
-    if (user) {
-      const { data: likedData } = await supabase
-        .from('clip_likes')
-        .select('clip_id')
-        .eq('user_id', user.id)
-
-      setLiked(likedData ? likedData.map((item) => item.clip_id) : [])
-    } else {
-      setLiked([])
-    }
-
-    setIsLoading(false)
-  }
-
-  const loadMore = useCallback(() => {
-    if (loadingMore) return
-
-    setLoadingMore(true)
-
-    setTimeout(() => {
-      setVisibleCount((prev) => prev + 4)
-      setLoadingMore(false)
-    }, 600)
-  }, [loadingMore])
+  }, [attempt])
 
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) loadMore()
-      },
-      { threshold: 0.1 }
-    )
+    if (!userId) return undefined
+    let active = true
 
-    if (loaderRef.current) observer.observe(loaderRef.current)
+    supabase
+      .from('clip_likes')
+      .select('clip_id')
+      .eq('user_id', userId)
+      .then(({ data }) => {
+        if (active && data) setLiked(data.map((item) => item.clip_id))
+      })
 
-    return () => observer.disconnect()
-  }, [loadMore])
+    return () => {
+      active = false
+    }
+  }, [userId])
 
   async function toggleLike(clip) {
     if (!user) {
-      navigate('/auth')
+      navigate('/auth', { state: { from: '/explore' } })
       return
     }
 
-    const isLiked = liked.includes(clip.id)
-    const currentLikes = clip.likes || 0
-    const nextLikes = Math.max(0, currentLikes + (isLiked ? -1 : 1))
-
-    setLiked((prev) =>
-      isLiked ? prev.filter((id) => id !== clip.id) : [...prev, clip.id]
-    )
-    setClips((prev) =>
-      prev.map((item) => (item.id === clip.id ? { ...item, likes: nextLikes } : item))
-    )
-
-    if (isLiked) {
-      const { error } = await supabase
-        .from('clip_likes')
-        .delete()
-        .eq('user_id', user.id)
-        .eq('clip_id', clip.id)
-
-      if (error) {
-        setLiked((prev) => [...prev, clip.id])
-        setClips((prev) =>
-          prev.map((item) => (item.id === clip.id ? { ...item, likes: currentLikes } : item))
+    const on = !liked.includes(clip.id)
+    const show = (value) => {
+      setLiked((prev) => (value ? [...prev, clip.id] : prev.filter((id) => id !== clip.id)))
+      setClips((prev) =>
+        prev.map((item) =>
+          item.id === clip.id ? { ...item, likes: Math.max(0, (item.likes || 0) + (value ? 1 : -1)) } : item
         )
-        toast.error('Could not unlike. Try again.')
-        return
-      }
+      )
+    }
 
-      await supabase.from('clips').update({ likes: nextLikes }).eq('id', clip.id)
-    } else {
-      const { error } = await supabase
-        .from('clip_likes')
-        .insert({ user_id: user.id, clip_id: clip.id })
-
-      if (error) {
-        setLiked((prev) => prev.filter((id) => id !== clip.id))
-        setClips((prev) =>
-          prev.map((item) => (item.id === clip.id ? { ...item, likes: currentLikes } : item))
-        )
-        toast.error('Could not like clip. Try again.')
-        return
-      }
-
-      await supabase.from('clips').update({ likes: nextLikes }).eq('id', clip.id)
-
-      if (clip.user_id && user.id !== clip.user_id) {
-        await supabase.from('notifications').insert({
-          user_id: clip.user_id,
-          from_user_id: user.id,
-          type: 'like',
-          clip_id: clip.id,
-          message: `liked your clip "${clip.title}"`,
-          read: false,
-        })
-      }
+    show(on)
+    if (await setLike(user.id, clip.id, on)) {
+      show(!on)
+      toast.error(on ? 'Could not like clip. Try again.' : 'Could not unlike. Try again.')
     }
   }
 
@@ -286,6 +204,20 @@ function Explore() {
       (clip.music || '').toLowerCase().includes(query)
     return matchGame && matchSearch
   })
+
+  const hasMore = visibleCount < filtered.length
+
+  useEffect(() => {
+    if (!hasMore) return undefined
+
+    const observer = new IntersectionObserver(
+      (entries) => entries[0].isIntersecting && setVisibleCount((count) => count + 8),
+      { rootMargin: '300px' }
+    )
+    observer.observe(loaderRef.current)
+
+    return () => observer.disconnect()
+  }, [hasMore, visibleCount])
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
@@ -313,7 +245,7 @@ function Explore() {
             type="text"
             placeholder="Search by game, title or music..."
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => { setSearch(event.target.value); setVisibleCount(8) }}
             className="w-full border border-cyan-500/20 rounded-lg pl-12 pr-4 py-3 text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
             style={{ background: 'var(--card)', color: 'var(--text)' }}
           />
@@ -337,10 +269,25 @@ function Explore() {
           ))}
         </div>
 
-        <p className="text-slate-500 text-sm mb-6">{filtered.length} playable clips found</p>
+        {status === 'ready' && (
+          <p className="text-slate-500 text-sm mb-6">
+            {filtered.length} {filtered.length === 1 ? 'clip' : 'clips'}
+          </p>
+        )}
 
-        {isLoading ? (
+        {status === 'loading' ? (
           <SkeletonGrid count={8} />
+        ) : status === 'error' ? (
+          <div className="text-center py-20">
+            <p className="text-slate-400 mb-4">Could not load clips. Check your connection.</p>
+            <button
+              type="button"
+              onClick={() => { setStatus('loading'); setAttempt((value) => value + 1) }}
+              className="text-cyan-400 font-bold px-4 py-2"
+            >
+              TRY AGAIN
+            </button>
+          </div>
         ) : filtered.length > 0 ? (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -348,7 +295,7 @@ function Explore() {
                 <ClipCard
                   key={clip.id}
                   clip={clip}
-                  liked={liked.includes(clip.id)}
+                  liked={Boolean(user) && liked.includes(clip.id)}
                   onLike={toggleLike}
                   onComment={setActiveComment}
                   onShare={setActiveShare}
@@ -357,25 +304,7 @@ function Explore() {
               ))}
             </div>
 
-            {visibleCount < filtered.length && (
-              <div ref={loaderRef} className="mt-8 text-center">
-                {loadingMore ? (
-                  <div className="flex justify-center gap-2">
-                    <div className="w-2 h-2 bg-cyan-400 rounded-full animate-bounce" />
-                    <div
-                      className="w-2 h-2 bg-purple-500 rounded-full animate-bounce"
-                      style={{ animationDelay: '150ms' }}
-                    />
-                    <div
-                      className="w-2 h-2 bg-orange-400 rounded-full animate-bounce"
-                      style={{ animationDelay: '300ms' }}
-                    />
-                  </div>
-                ) : (
-                  <p className="text-slate-500 text-xs tracking-widest uppercase">Scroll for more</p>
-                )}
-              </div>
-            )}
+            {hasMore && <div ref={loaderRef} className="h-10" />}
           </>
         ) : (
           <div className="text-center py-20">

@@ -26,4 +26,9 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+  {
+    // A context file holds its provider and its hook.
+    files: ['src/context/**'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 ])

@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import { supabase } from '../lib/supabase'
 import SEO from '../components/SEO'
 
 const TEAM = [
@@ -15,20 +16,27 @@ const VALUES = [
   { icon: '💪', title: 'Built Different', desc: 'We are not another generic platform. FragBeats is designed specifically for gamers by someone who lives the culture.' },
 ]
 
-const STATS = [
-  { value: '12K+', label: 'Creators' },
-  { value: '89K+', label: 'Clips Shared' },
-  { value: '4.2M', label: 'Vibes Heard' },
-  { value: '50+', label: 'Countries' },
-]
-
 function About() {
   const [formData, setFormData] = useState({ name: '', email: '', message: '' })
   const [submitted, setSubmitted] = useState(false)
 
-  const handleSubmit = () => {
-    if (!formData.name || !formData.email || !formData.message) return
-    setSubmitted(true)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    setSending(true)
+    setError('')
+
+    const { error: failed } = await supabase.rpc('send_message', {
+      p_name: formData.name,
+      p_email: formData.email,
+      p_message: formData.message,
+    })
+
+    setSending(false)
+    if (failed) setError('Could not send. Check your email address and connection, then try again.')
+    else setSubmitted(true)
   }
 
   return (
@@ -53,20 +61,6 @@ function About() {
           FragBeats was born in Latur, Maharashtra — built by a gamer, for gamers. We believe every clutch moment deserves the perfect beat.
         </p>
       </div>
-
-      {/* Stats */}
-      {/* <div className="bg-[#0b1425] border-t border-b border-cyan-500/10 py-12 px-8 mb-16">
-        <div className="max-w-4xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8">
-          {STATS.map(stat => (
-            <div key={stat.label} className="text-center">
-              <div className="font-black text-3xl bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent mb-1" style={{ fontFamily: 'monospace' }}>
-                {stat.value}
-              </div>
-              <div className="text-slate-500 text-xs tracking-widest uppercase">{stat.label}</div>
-            </div>
-          ))}
-        </div>
-      </div> */}
 
       {/* Mission */}
       <div className="max-w-4xl mx-auto px-8 mb-16">
@@ -129,7 +123,7 @@ function About() {
       </div>
 
       {/* Contact */}
-      <div className="max-w-2xl mx-auto px-8 mb-16">
+      <div id="contact" className="max-w-2xl mx-auto px-5 md:px-8 mb-16 scroll-mt-24">
         <p className="text-cyan-400 text-xs tracking-widest uppercase mb-3">// CONTACT</p>
         <h2 className="font-black text-3xl text-white mb-8" style={{ fontFamily: 'monospace' }}>
           Get In Touch 📬
@@ -139,15 +133,18 @@ function About() {
           <div className="bg-[#0b1425] border border-cyan-500/20 rounded-xl p-8 text-center">
             <div className="text-5xl mb-4">✅</div>
             <h3 className="font-black text-white text-xl mb-2" style={{ fontFamily: 'monospace' }}>MESSAGE SENT!</h3>
-            <p className="text-slate-400">We'll get back to you within 24 hours 🔥</p>
+            <p className="text-slate-400">Thanks. We'll reply by email.</p>
           </div>
         ) : (
-          <div className="bg-[#0b1425] border border-cyan-500/10 rounded-xl p-6 flex flex-col gap-4">
+          <form onSubmit={handleSubmit} className="bg-[#0b1425] border border-cyan-500/10 rounded-xl p-6 flex flex-col gap-4">
             <div>
               <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block">Your Name</label>
               <input
                 type="text"
-                placeholder="Aman Pathan"
+                placeholder="Your name"
+                required
+                maxLength={80}
+                aria-label="Your name"
                 value={formData.name}
                 onChange={e => setFormData({ ...formData, name: e.target.value })}
                 className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
@@ -158,6 +155,8 @@ function About() {
               <input
                 type="email"
                 placeholder="you@example.com"
+                required
+                aria-label="Email"
                 value={formData.email}
                 onChange={e => setFormData({ ...formData, email: e.target.value })}
                 className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
@@ -167,6 +166,9 @@ function About() {
               <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block">Message</label>
               <textarea
                 placeholder="Tell us what's on your mind..."
+                required
+                maxLength={2000}
+                aria-label="Message"
                 value={formData.message}
                 onChange={e => setFormData({ ...formData, message: e.target.value })}
                 rows={4}
@@ -174,13 +176,15 @@ function About() {
               />
             </div>
             <button
-              onClick={handleSubmit}
+              type="submit"
+              disabled={sending}
               className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black py-3 rounded-lg font-black text-sm tracking-widest hover:brightness-110 transition-all duration-200"
               style={{ fontFamily: 'monospace' }}
             >
-              SEND MESSAGE →
+              {sending ? 'SENDING...' : 'SEND MESSAGE →'}
             </button>
-          </div>
+            {error && <p className="text-red-400 text-sm">{error}</p>}
+          </form>
         )}
       </div>
 

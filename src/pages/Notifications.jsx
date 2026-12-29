@@ -4,6 +4,7 @@ import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { timeAgo } from '../lib/format'
 import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationContext'
 import SEO from '../components/SEO'
@@ -69,99 +70,57 @@ function Notifications() {
   const [filter, setFilter] = useState('All')
   const [usernames, setUsernames] = useState({})
 
+  const [attempt, setAttempt] = useState(0)
+  const userId = user.id
+
   useEffect(() => {
-    if (!user) return
-    fetchNotifications()
-  }, [user?.id])
+    let active = true
 
-  async function fetchNotifications() {
-    setLoading(true)
-    setError(false)
+    async function load() {
+      const { data, error } = await supabase
+        .from('notifications')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(100)
 
-    const { data, error } = await supabase
-      .from('notifications')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-
-    if (error) {
-      console.error('Notifications fetch error:', error.message)
-      setError(true)
-      setLoading(false)
-      return
-    }
-
-    const notificationData = data || []
-    setNotifications(notificationData)
-
-    const uniqueUserIds = [
-      ...new Set(notificationData.map((item) => item.from_user_id).filter(Boolean)),
-    ]
-
-    if (uniqueUserIds.length > 0) {
       const { data: profiles } = await supabase
         .from('profiles')
         .select('user_id, username')
-        .in('user_id', uniqueUserIds)
+        .in('user_id', [...new Set((data || []).map((item) => item.from_user_id).filter(Boolean))])
+      if (!active) return
 
-      if (profiles) {
-        const usernameMap = {}
-        profiles.forEach((profile) => {
-          usernameMap[profile.user_id] = profile.username
-        })
-        setUsernames(usernameMap)
-      }
+      setUsernames(Object.fromEntries((profiles || []).map((row) => [row.user_id, row.username])))
+      setNotifications(data || [])
+      setError(Boolean(error))
+      setLoading(false)
+      // The list keeps showing what was new; the badge goes away.
+      if (!error) clearUnread()
     }
 
-    await markAllReadOnOpen()
-    setLoading(false)
-  }
-
-  async function markAllReadOnOpen() {
-    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })))
-    await clearUnread()
-  }
-
-  async function markAllRead() {
-    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })))
-    await clearUnread()
-  }
-
-  async function markRead(notification) {
-    if (notification.read) return
-
-    setNotifications((prev) =>
-      prev.map((item) => (item.id === notification.id ? { ...item, read: true } : item))
-    )
-
-    const { error } = await supabase
-      .from('notifications')
-      .update({ read: true })
-      .eq('id', notification.id)
-
-    if (error) {
-      console.error('Mark notification read error:', error.message)
+    load()
+    return () => {
+      active = false
     }
+  }, [userId, clearUnread, attempt])
+
+  function retry() {
+    setLoading(true)
+    setAttempt((value) => value + 1)
+  }
+
+  function markAllRead() {
+    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })))
   }
 
   function openNotification(notification) {
-    markRead(notification)
-    if (notification.clip_id) {
-      navigate(`/clip/${notification.clip_id}`)
-    }
-  }
-
-  function formatTime(timestamp) {
-    if (!timestamp) return ''
-    const diff = Math.floor((Date.now() - new Date(timestamp).getTime()) / 1000)
-    if (diff < 60) return 'just now'
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-    return `${Math.floor(diff / 86400)}d ago`
+    const username = usernames[notification.from_user_id]
+    if (notification.clip_id) navigate(`/clip/${notification.clip_id}`)
+    else if (username) navigate(`/u/${username}`)
   }
 
   function getUsername(userId) {
-    return usernames[userId] ? `@${usernames[userId]}` : `@${userId?.slice(0, 8) || 'user'}`
+    return usernames[userId] ? `@${usernames[userId]}` : 'Someone'
   }
 
   const filteredNotifications = notifications.filter((notification) => {
@@ -178,7 +137,7 @@ function Notifications() {
       <SEO title="Notifications" url="/notifications" />
       <Navbar />
 
-      <div className="max-w-2xl mx-auto px-8 pt-32 pb-40 md:pb-24">
+      <div className="max-w-2xl mx-auto px-5 md:px-8 pt-32 pb-40 md:pb-24">
         <div className="flex items-center justify-between gap-4 mb-8">
           <div>
             <p className="text-cyan-400 text-xs tracking-widest uppercase mb-2">
@@ -252,7 +211,7 @@ function Notifications() {
             </p>
             <button
               type="button"
-              onClick={fetchNotifications}
+              onClick={retry}
               className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-6 py-3 rounded-lg font-black text-sm tracking-widest hover:brightness-110 transition-all"
               style={{ fontFamily: 'monospace' }}
             >
@@ -291,7 +250,7 @@ function Notifications() {
                       <span className="text-slate-300">{notification.message}</span>
                     </p>
                     <p className="text-slate-600 text-xs mt-1">
-                      {formatTime(notification.created_at)}
+                      {timeAgo(notification.created_at)}
                     </p>
                   </div>
 

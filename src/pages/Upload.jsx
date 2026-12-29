@@ -5,25 +5,13 @@ import Footer from '../components/Footer'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { useMusic } from '../context/MusicContext'
+import { removeFiles } from '../lib/profile'
+import { GENRE_COLORS, TRACKS, formatDuration } from '../lib/tracks'
+import { makeThumbnail } from '../lib/video'
 import SEO from '../components/SEO'
 
 const GAMES = ['BGMI', 'Valorant', 'Free Fire', 'COD Mobile', 'GTA V', 'Other']
-
-const MUSIC_TRACKS = [
-  { id: 1, name: 'Chill Lo-fi Vol.3', artist: 'Lofi Girl', duration: '3:24', youtubeId: 'jfKfPfyJRdk', genre: 'Lo-fi' },
-  { id: 2, name: 'Midnight Vibes', artist: 'ChilledCow', duration: '2:58', youtubeId: '5qap5aO4i9A', genre: 'Lo-fi' },
-  { id: 3, name: 'Synthwave Dreams', artist: 'Lofi Hip Hop', duration: '4:12', youtubeId: 'MVPTGNGiI-4', genre: 'Synthwave' },
-  { id: 4, name: 'Rain & Bass', artist: 'Lofi Girl', duration: '3:45', youtubeId: 'jfKfPfyJRdk', genre: 'Lo-fi' },
-  { id: 5, name: 'Urban Lo-fi', artist: 'City Vibes', duration: '2:33', youtubeId: '5qap5aO4i9A', genre: 'Lo-fi' },
-  { id: 6, name: 'Deep Focus', artist: 'Study Music', duration: '5:01', youtubeId: 'MVPTGNGiI-4', genre: 'Ambient' },
-  { id: 7, name: 'Gaming Mode', artist: 'FragBeats', duration: '3:12', youtubeId: 'jfKfPfyJRdk', genre: 'Gaming' },
-  { id: 8, name: 'Night Drive', artist: 'ChilledCow', duration: '4:30', youtubeId: '5qap5aO4i9A', genre: 'Synthwave' },
-]
-
-const GENRE_COLORS = {
-  'Lo-fi': '#00f5ff', 'Synthwave': '#bf00ff',
-  'Ambient': '#ff6b35', 'Gaming': '#ff2d55',
-}
 
 const gameEmojis = {
   'BGMI': '🎮', 'Valorant': '🔫', 'Free Fire': '🔥',
@@ -39,39 +27,19 @@ const gameColors = {
 const MAX_FILE_SIZE_MB = 50
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 
-function extractThumbnail(videoFile) {
-  return new Promise((resolve) => {
-    const video = document.createElement('video')
-    video.preload = 'metadata'
-    video.muted = true
-    video.playsInline = true
-    const url = URL.createObjectURL(videoFile)
-    video.src = url
-    video.onloadeddata = () => { video.currentTime = 1 }
-    video.onseeked = () => {
-      const canvas = document.createElement('canvas')
-      canvas.width = video.videoWidth || 640
-      canvas.height = video.videoHeight || 360
-      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height)
-      canvas.toBlob((blob) => { URL.revokeObjectURL(url); resolve(blob) }, 'image/jpeg', 0.8)
-    }
-    video.onerror = () => { URL.revokeObjectURL(url); resolve(null) }
-    setTimeout(() => { URL.revokeObjectURL(url); resolve(null) }, 8000)
-  })
-}
-
 function Upload() {
   const navigate = useNavigate()
   const { user } = useAuth()
+  const { track: playingTrack, playing, toggle, pause } = useMusic()
   const fileInputRef = useRef(null)
 
   const [step, setStep] = useState(1)
   const [dragging, setDragging] = useState(false)
   const [videoFile, setVideoFile] = useState(null)
+  const [thumbnail, setThumbnail] = useState(null)
   const [thumbnailPreview, setThumbnailPreview] = useState(null)
   const [selectedGame, setSelectedGame] = useState('')
   const [selectedTrack, setSelectedTrack] = useState(null)
-  const [previewTrack, setPreviewTrack] = useState(null)
   const [title, setTitle] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -99,12 +67,13 @@ function Upload() {
     }
 
     setVideoFile(file)
+    setThumbnail(null)
+    setThumbnailPreview(null)
 
-    const blob = await extractThumbnail(file)
-    if (blob) {
-      setThumbnailPreview(URL.createObjectURL(blob))
-    } else {
-      setThumbnailPreview(null)
+    const picture = await makeThumbnail(file)
+    if (picture) {
+      setThumbnail(picture)
+      setThumbnailPreview(URL.createObjectURL(picture))
     }
   }
 
@@ -116,32 +85,32 @@ function Upload() {
 
   function handleFileInput(e) {
     handleFileSelect(e.target.files[0])
+    e.target.value = ''
   }
 
   async function handleSubmit() {
     if (!videoFile) { setError('No video file selected.'); return }
     if (!videoFile.type.startsWith('video/')) { setError('Invalid file type.'); return }
 
+    pause()
     setSaving(true)
     setError('')
     setFileTooLarge(false)
     setUploadProgress(5)
-    setUploadStage('Generating thumbnail...')
+    setUploadStage('Preparing...')
 
     try {
-      const fileExt = videoFile.name.split('.').pop() || 'mp4'
+      const fileExt = videoFile.name.match(/\.([a-z0-9]{2,5})$/i)?.[1].toLowerCase() || 'mp4'
       const baseName = `${user.id}_${Date.now()}`
 
       let thumbnailUrl = null
-      const thumbBlob = await extractThumbnail(videoFile)
-
-      if (thumbBlob) {
+      if (thumbnail) {
         setUploadProgress(15)
         setUploadStage('Uploading thumbnail...')
 
         const { error: thumbError } = await supabase.storage
           .from('clips')
-          .upload(`${baseName}_thumb.jpg`, thumbBlob, {
+          .upload(`${baseName}_thumb.jpg`, thumbnail, {
             contentType: 'image/jpeg',
             cacheControl: '3600',
             upsert: false,
@@ -162,10 +131,11 @@ function Upload() {
 
       const { error: storageError } = await supabase.storage
         .from('clips')
-        .upload(videoPath, videoFile, { cacheControl: '3600', upsert: false })
+        .upload(videoPath, videoFile, { contentType: videoFile.type, cacheControl: '31536000', upsert: false })
 
       if (storageError) {
         // ✅ Friendly message for size errors from Supabase
+        await removeFiles([thumbnailUrl])
         if (storageError.message?.toLowerCase().includes('size') ||
             storageError.message?.toLowerCase().includes('limit') ||
             storageError.message?.toLowerCase().includes('exceeded')) {
@@ -188,22 +158,22 @@ function Upload() {
       setUploadProgress(90)
       setUploadStage('Saving clip...')
 
-      const selectedTrackData = MUSIC_TRACKS.find((t) => t.id === selectedTrack)
-
       const { error: dbError } = await supabase.from('clips').insert({
         title: title.trim() || 'Untitled Clip',
         game: selectedGame,
-        music: selectedTrackData?.name || null,
+        music: selectedTrack || null,
         emoji: gameEmojis[selectedGame] || '🎮',
         color: gameColors[selectedGame] || '#00f5ff',
         video_url: videoUrl,
         thumbnail_url: thumbnailUrl,
-        views: 0,
-        likes: 0,
         user_id: user.id,
       })
 
-      if (dbError) throw new Error(`Failed to save clip: ${dbError.message}`)
+      if (dbError) {
+        // Do not leave files behind that no clip points to.
+        await removeFiles([videoUrl, thumbnailUrl])
+        throw new Error('Could not save the clip. Please try again.')
+      }
 
       setUploadProgress(100)
       setUploadStage('Done!')
@@ -221,7 +191,7 @@ function Upload() {
 
   function getProgressLabel() {
     if (uploadStage) return uploadStage
-    if (uploadProgress < 30) return 'Generating thumbnail...'
+    if (uploadProgress < 30) return 'Preparing...'
     if (uploadProgress < 80) return 'Uploading video...'
     if (uploadProgress < 95) return 'Saving clip...'
     return 'Almost done...'
@@ -250,16 +220,7 @@ function Upload() {
       />
       <Navbar />
 
-      {previewTrack && (
-        <iframe
-          src={`https://www.youtube.com/embed/${previewTrack}?autoplay=1&controls=0`}
-          className="hidden"
-          allow="autoplay"
-          title="music preview"
-        />
-      )}
-
-      <div className="max-w-2xl mx-auto px-8 pt-32 pb-16">
+      <div className="max-w-2xl mx-auto px-5 md:px-8 pt-32 pb-16">
         <p className="text-cyan-400 text-xs tracking-widest uppercase mb-3">// UPLOAD</p>
         <h1 className="font-black text-4xl text-white mb-2" style={{ fontFamily: 'monospace' }}>Drop Your Frag 🎮</h1>
         <p className="text-slate-400 mb-10">Share your best gaming moment with the world</p>
@@ -332,7 +293,7 @@ function Upload() {
         {/* ── STEP 1 ─────────────────────────────────────────────────────── */}
         {step === 1 && (
           <div>
-            <input ref={fileInputRef} type="file" accept="video/*" onChange={handleFileInput} className="hidden" />
+            <input ref={fileInputRef} type="file" accept="video/*" aria-label="Video file" onChange={handleFileInput} className="hidden" />
 
             <div
               onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
@@ -351,8 +312,8 @@ function Upload() {
             >
               {videoFile && thumbnailPreview ? (
                 <div className="relative">
-                  <img src={thumbnailPreview} alt="thumbnail" className="w-full h-48 object-cover" />
-                  <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center">
+                  <img src={thumbnailPreview} alt="thumbnail" className="w-full h-48 object-contain bg-black" />
+                  <div className="keep-dark absolute inset-0 bg-black/50 flex flex-col items-center justify-center">
                     <div className="text-4xl mb-2">✅</div>
                     <p className="text-green-400 font-bold tracking-widest text-sm" style={{ fontFamily: 'monospace' }}>
                       CLIP READY!
@@ -400,7 +361,7 @@ function Upload() {
           <div className="flex flex-col gap-5">
             {thumbnailPreview && (
               <div className="rounded-lg overflow-hidden border border-cyan-500/20">
-                <img src={thumbnailPreview} alt="thumbnail preview" className="w-full h-32 object-cover" />
+                <img src={thumbnailPreview} alt="thumbnail preview" className="w-full h-40 object-contain bg-black" />
                 <p className="text-slate-500 text-xs text-center py-2">Auto-generated thumbnail ✅</p>
               </div>
             )}
@@ -409,6 +370,7 @@ function Upload() {
               <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block">Clip Title</label>
               <input
                 type="text"
+                aria-label="Clip title"
                 placeholder="My insane 1v4 clutch..."
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -471,12 +433,12 @@ function Upload() {
           <div>
             <div className="flex items-center justify-between mb-6">
               <div>
-                <p className="text-white font-bold text-sm">Choose a lo-fi track 🎵</p>
+                <p className="text-white font-bold text-sm">Choose a beat 🎵</p>
                 <p className="text-slate-500 text-xs mt-1">Optional — you can skip this step</p>
               </div>
               {selectedTrack && (
                 <button
-                  onClick={() => { setSelectedTrack(null); setPreviewTrack(null) }}
+                  onClick={() => { setSelectedTrack(null); pause() }}
                   className="text-slate-500 text-xs hover:text-red-400 transition-colors duration-200"
                 >
                   ✕ Clear
@@ -485,34 +447,33 @@ function Upload() {
             </div>
 
             <div className="flex flex-col gap-3 mb-6">
-              {MUSIC_TRACKS.map((track) => (
+              {TRACKS.map((track) => (
                 <div
                   key={track.id}
                   className={`flex items-center justify-between p-4 rounded-lg border transition-all duration-200 ${
-                    selectedTrack === track.id
+                    selectedTrack === track.name
                       ? 'border-cyan-400 bg-cyan-500/10'
                       : 'border-cyan-500/20 bg-[#0b1425] hover:border-cyan-400/50'
                   }`}
                 >
                   <div
                     className="flex items-center gap-3 flex-1 cursor-pointer"
-                    onClick={() => setSelectedTrack(track.id)}
+                    onClick={() => setSelectedTrack(track.name)}
                   >
                     <div
                       className={`w-8 h-8 rounded-full flex items-center justify-center text-xs transition-all duration-200 flex-shrink-0 ${
-                        selectedTrack === track.id
+                        selectedTrack === track.name
                           ? 'bg-gradient-to-r from-cyan-400 to-purple-500 text-black'
                           : 'bg-[#040810] text-slate-400'
                       }`}
                     >
-                      {selectedTrack === track.id ? '✓' : '♪'}
+                      {selectedTrack === track.name ? '✓' : '♪'}
                     </div>
                     <div>
                       <div className="text-white text-sm font-bold">{track.name}</div>
                       <div className="text-slate-500 text-xs">
-                        {track.artist} •{' '}
                         <span
-                          className="ml-1 px-1.5 py-0.5 rounded text-xs"
+                          className="px-1.5 py-0.5 rounded text-xs"
                           style={{ background: `${GENRE_COLORS[track.genre]}22`, color: GENRE_COLORS[track.genre] }}
                         >
                           {track.genre}
@@ -521,17 +482,17 @@ function Upload() {
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-slate-500 text-xs">{track.duration}</span>
+                    <span className="text-slate-500 text-xs">{formatDuration(track.duration)}</span>
                     <button
-                      onClick={() => setPreviewTrack(previewTrack === track.youtubeId ? null : track.youtubeId)}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center text-xs transition-all duration-200 ${
-                        previewTrack === track.youtubeId
+                      onClick={() => toggle(track)}
+                      className={`w-11 h-11 rounded-full flex items-center justify-center text-xs transition-all duration-200 ${
+                        playing && playingTrack?.id === track.id
                           ? 'bg-purple-500/30 text-purple-400'
                           : 'bg-[#040810] text-slate-400 hover:text-cyan-400'
                       }`}
-                      title="Preview"
+                      aria-label={`Preview ${track.name}`}
                     >
-                      {previewTrack === track.youtubeId ? '⏹' : '▶'}
+                      {playing && playingTrack?.id === track.id ? '⏹' : '▶'}
                     </button>
                   </div>
                 </div>
@@ -543,9 +504,9 @@ function Upload() {
                 <span className="text-lg">🎵</span>
                 <div>
                   <p className="text-cyan-400 text-xs font-bold">
-                    {MUSIC_TRACKS.find((t) => t.id === selectedTrack)?.name}
+                    {selectedTrack}
                   </p>
-                  <p className="text-slate-500 text-xs">Will be shown on your clip</p>
+                  <p className="text-slate-500 text-xs">Plays with your clip</p>
                 </div>
               </div>
             )}

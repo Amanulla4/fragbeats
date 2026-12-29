@@ -13,7 +13,7 @@ const PLANS = [
     color: '#00f5ff',
     features: [
       '✅ Upload up to 5 clips/month',
-      '✅ Access to 10 lo-fi tracks',
+      '✅ Access to 8 original tracks',
       '✅ Basic analytics',
       '✅ Community access',
       '✅ Standard quality uploads',
@@ -39,7 +39,7 @@ const PLANS = [
       '✅ Priority support',
       '✅ Exclusive tracks monthly',
     ],
-    cta: 'GO PRO',
+    cta: 'JOIN THE WAITLIST',
     popular: true,
   },
   {
@@ -57,16 +57,16 @@ const PLANS = [
       '✅ Dedicated support',
       '✅ Collab opportunities',
     ],
-    cta: 'GO CREATOR',
+    cta: 'JOIN THE WAITLIST',
     popular: false,
   },
 ]
 
 const FAQS = [
-  { q: 'Can I cancel anytime?', a: 'Yes! You can cancel your subscription anytime. No hidden fees, no questions asked.' },
+  { q: 'Can I cancel anytime?', a: 'Yes. When paid plans open, you will be able to cancel at any time.' },
   { q: 'Is the free plan really free?', a: 'Yes, 100% free forever. No credit card required to get started.' },
-  { q: 'What payment methods do you accept?', a: 'We accept UPI, credit/debit cards, and net banking. More methods coming soon.' },
-  { q: 'Can I switch plans?', a: 'Absolutely! You can upgrade or downgrade your plan at any time.' },
+  { q: 'What payment methods do you accept?', a: 'Paid plans are not open yet, so there is nothing to pay. Join the waitlist and we will email you when they open.' },
+  { q: 'Can I switch plans?', a: 'Yes. When paid plans open, you will be able to upgrade or downgrade at any time.' },
 ]
 
 function Pricing() {
@@ -92,13 +92,17 @@ function Pricing() {
             Simple Pricing 💰
           </h1>
           <p className="text-slate-400 max-w-lg mx-auto mb-8">
-            Start free, upgrade when you're ready. No hidden fees ever.
+            FragBeats is free today. Pro and Creator are coming soon.
           </p>
 
           {/* Toggle */}
           <div className="inline-flex items-center gap-4 bg-[#0b1425] border border-cyan-500/20 rounded-full px-6 py-3">
             <span className={`text-sm font-bold transition-colors duration-200 ${!yearly ? 'text-cyan-400' : 'text-slate-500'}`}>Monthly</span>
             <button
+              type="button"
+              role="switch"
+              aria-checked={yearly}
+              aria-label="Yearly price"
               onClick={() => setYearly(!yearly)}
               className={`w-12 h-6 rounded-full transition-all duration-300 relative ${yearly ? 'bg-gradient-to-r from-cyan-400 to-purple-500' : 'bg-slate-700'}`}
             >
@@ -115,12 +119,12 @@ function Pricing() {
           {PLANS.map(plan => (
             <div
               key={plan.name}
-              className={`bg-[#0b1425] rounded-xl p-6 border transition-all duration-300 relative ${plan.popular ? 'border-purple-500/50 scale-105' : 'border-cyan-500/10 hover:border-cyan-400/30'}`}
+              className={`bg-[#0b1425] rounded-xl p-6 border transition-all duration-300 relative ${plan.popular ? 'border-purple-500/50 md:scale-105' : 'border-cyan-500/10 hover:border-cyan-400/30'}`}
             >
               {/* Popular badge */}
-              {plan.popular && (
+              {plan.price.monthly > 0 && (
                 <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-4 py-1 rounded-full text-xs font-black tracking-widest" style={{ fontFamily: 'monospace' }}>
-                  MOST POPULAR
+                  COMING SOON
                 </div>
               )}
 
@@ -144,7 +148,7 @@ function Pricing() {
               {/* Features */}
               <div className="flex flex-col gap-2 mb-6">
                 {plan.features.map((feature, i) => (
-                  <div key={i} className="text-sm" style={{ color: feature.startsWith('❌') ? '#475569' : '#e2e8f0' }}>
+                  <div key={i} className="text-sm" style={{ color: feature.startsWith('❌') ? 'var(--muted)' : 'var(--text)' }}>
                     {feature}
                   </div>
                 ))}
@@ -152,7 +156,7 @@ function Pricing() {
 
               {/* CTA */}
               <button
-                onClick={() => navigate('/auth')}
+                onClick={() => navigate(plan.price.monthly === 0 ? '/upload' : '/waitlist')}
                 className={`w-full py-3 rounded-lg font-black text-xs tracking-widest transition-all duration-200 ${plan.popular
                   ? 'bg-gradient-to-r from-cyan-400 to-purple-500 text-black hover:brightness-110'
                   : 'border border-cyan-500/20 text-slate-400 hover:border-cyan-400 hover:text-cyan-400'}`}

@@ -1,10 +1,13 @@
 import { useNavigate } from 'react-router-dom'
+import { formatNum } from '../lib/format'
+import { useSiteStats } from '../lib/stats'
 
 function Hero() {
   const navigate = useNavigate()
+  const stats = useSiteStats()
 
   return (
-    <section className="min-h-screen flex items-center justify-center relative overflow-hidden px-8" style={{ background: 'var(--bg)' }}>
+    <section className="min-h-screen flex items-center justify-center relative overflow-hidden px-8 pt-24 pb-12" style={{ background: 'var(--bg)' }}>
 
       {/* Background Gradients */}
       <div className="absolute inset-0 pointer-events-none">
@@ -60,13 +63,13 @@ function Hero() {
         {/* Stats */}
         <div className="flex gap-12 justify-center flex-wrap">
           {[
-            ['12K+', 'Creators'],
-            ['89K+', 'Clips Shared'],
-            ['4.2M', 'Vibes Heard'],
+            [stats?.creators, 'Creators'],
+            [stats?.clips, 'Clips'],
+            [stats?.views, 'Views'],
           ].map(([num, label]) => (
             <div key={label} className="text-center">
               <div className="font-black text-3xl bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent" style={{ fontFamily: 'monospace' }}>
-                {num}
+                {num === undefined ? '–' : formatNum(num)}
               </div>
               <div className="text-slate-500 text-xs tracking-widest uppercase mt-1">{label}</div>
             </div>

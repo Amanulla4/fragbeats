@@ -4,7 +4,10 @@ import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { formatNum } from '../lib/format'
 import SEO from '../components/SEO'
+import Avatar from '../components/Avatar'
+import Thumb from '../components/Thumb'
 
 const TABS = ['Creators', 'Clips']
 
@@ -28,11 +31,7 @@ function Leaderboard() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    fetchLeaderboard()
-  }, [])
-
-  async function fetchLeaderboard() {
-    setLoading(true)
+    async function fetchLeaderboard() {
 
     const { data: followData } = await supabase.from('follows').select('following_id')
     const followerMap = {}
@@ -43,7 +42,7 @@ function Leaderboard() {
 
     const { data: profileData } = await supabase
       .from('profiles')
-      .select('user_id, username, bio, verified')
+      .select('user_id, username, bio, verified, avatar_url')
 
     const { data: clipData } = await supabase
       .from('clips')
@@ -108,18 +107,15 @@ function Leaderboard() {
     setClips(
       (topClips || []).map((clip) => ({
         ...clip,
-        creatorUsername: usernameMap[clip.user_id] || clip.user_id?.slice(0, 8) || 'creator',
+        creatorUsername: usernameMap[clip.user_id] || 'creator',
       }))
     )
 
     setLoading(false)
-  }
+    }
 
-  function formatNum(value) {
-    if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`
-    if (value >= 1000) return `${(value / 1000).toFixed(1)}K`
-    return value || 0
-  }
+    fetchLeaderboard()
+  }, [])
 
   const topCreators = creators.slice(0, 3)
   const topClips = clips.slice(0, 3)
@@ -155,7 +151,7 @@ function Leaderboard() {
           Top of the Game 🏆
         </h1>
 
-        <p className="text-slate-400 mb-8">The best creators and playable clips on FragBeats</p>
+        <p className="text-slate-400 mb-8">The best creators and clips on FragBeats</p>
 
         <div className="flex gap-3 mb-8">
           {TABS.map((tab) => (
@@ -191,14 +187,12 @@ function Leaderboard() {
                 }`}
               >
                 <div className="text-3xl mb-2">{BADGES[index]}</div>
-                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-cyan-400 to-purple-500 flex items-center justify-center text-xl font-black text-black mx-auto mb-2">
-                  {creator.username?.[0]?.toUpperCase() || 'G'}
-                </div>
+                <Avatar url={creator.avatar_url} name={creator.username} className="w-12 h-12 text-xl mx-auto mb-2" />
                 <div className="text-cyan-400 font-bold text-xs tracking-widest truncate">
                   @{creator.username}
                 </div>
                 <div className="text-slate-500 text-xs mt-1">
-                  {formatNum(creator.followers)} followers
+                  {formatNum(creator.followers)} {creator.followers === 1 ? 'follower' : 'followers'}
                 </div>
               </button>
             ))}
@@ -222,11 +216,7 @@ function Leaderboard() {
               >
                 <div className="text-3xl mb-2">{BADGES[index]}</div>
                 <div className="h-16 rounded-lg overflow-hidden mb-2 bg-black/30 flex items-center justify-center">
-                  {clip.thumbnail_url ? (
-                    <img src={clip.thumbnail_url} alt={clip.title || 'Top clip'} className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-4xl">{clip.emoji || '🎮'}</span>
-                  )}
+                  <Thumb clip={clip} className="text-2xl" />
                 </div>
                 <div className="text-white font-bold text-xs truncate">{clip.title}</div>
                 <div className="text-slate-500 text-xs mt-1">👁 {formatNum(clip.views)}</div>
@@ -259,9 +249,7 @@ function Leaderboard() {
                 {index < 3 ? BADGES[index] : `#${index + 1}`}
               </div>
 
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-cyan-400 to-purple-500 flex items-center justify-center text-sm font-black text-black flex-shrink-0">
-                {creator.username?.[0]?.toUpperCase() || 'G'}
-              </div>
+              <Avatar url={creator.avatar_url} name={creator.username} />
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1 text-cyan-400 font-bold text-sm truncate">
@@ -288,7 +276,7 @@ function Leaderboard() {
           {activeTab === 'Clips' && clips.length === 0 && (
             <div className="text-center py-20">
               <div className="text-5xl mb-4">🎮</div>
-              <p className="text-slate-400">No playable clips yet. Upload the first one!</p>
+              <p className="text-slate-400">No clips yet. Upload the first one!</p>
               <button
                 type="button"
                 onClick={() => navigate('/upload')}
@@ -323,11 +311,7 @@ function Leaderboard() {
                   className="w-12 h-12 rounded-lg flex items-center justify-center text-xl flex-shrink-0 overflow-hidden"
                   style={{ background: `${color}22` }}
                 >
-                  {clip.thumbnail_url ? (
-                    <img src={clip.thumbnail_url} alt={clip.title || 'Clip thumbnail'} className="w-full h-full object-cover" />
-                  ) : (
-                    <span>{clip.emoji || '🎮'}</span>
-                  )}
+                  <Thumb clip={clip} className="text-2xl" />
                 </div>
 
                 <div className="flex-1 min-w-0">

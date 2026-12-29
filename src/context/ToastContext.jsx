@@ -1,5 +1,5 @@
 // src/context/ToastContext.jsx
-import { createContext, useContext, useState, useCallback, useRef } from 'react'
+import { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react'
 
 const ToastContext = createContext()
 
@@ -35,14 +35,15 @@ export function ToastProvider({ children }) {
     return id
   }, [removeToast])
 
-  const toast = {
+  // Stays the same object, so pages can depend on it in effects.
+  const toast = useMemo(() => ({
     show: showToast,
     success: (message, options) => showToast(message, { ...options, type: 'success', icon: options?.icon || '✅' }),
     error: (message, options) => showToast(message, { ...options, type: 'error', icon: options?.icon || '❌' }),
     info: (message, options) => showToast(message, { ...options, type: 'info', icon: options?.icon || 'ℹ️' }),
     loading: (message, options) => showToast(message, { ...options, type: 'loading', icon: options?.icon || '⏳', duration: 0 }),
     dismiss: removeToast,
-  }
+  }), [showToast, removeToast])
 
   return (
     <ToastContext.Provider value={toast}>
@@ -65,9 +66,9 @@ function ToastViewport({ toasts, onDismiss }) {
 
   return (
     <div
-      className="fixed z-[200] flex flex-col gap-2 pointer-events-none"
+      className="keep-dark fixed z-[1000] flex flex-col gap-2 pointer-events-none"
       style={{
-        bottom: 'max(20px, env(safe-area-inset-bottom))',
+        bottom: 'calc(88px + env(safe-area-inset-bottom))',
         left: '50%',
         transform: 'translateX(-50%)',
         width: 'min(92vw, 380px)',

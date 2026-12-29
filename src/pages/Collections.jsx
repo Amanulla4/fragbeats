@@ -4,8 +4,10 @@ import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import { supabase } from '../lib/supabase'
+import { formatNum } from '../lib/format'
 import { useAuth } from '../context/AuthContext'
 import SEO from '../components/SEO'
+import Thumb from '../components/Thumb'
 
 const GAMES = [
   { name: 'BGMI', emoji: '🔫', color: '#00f5ff' },
@@ -59,14 +61,10 @@ function Collections() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
 
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
-    fetchCollections()
-  }, [])
-
-  async function fetchCollections() {
-    setLoading(true)
-    setError(false)
-
+    async function fetchCollections() {
     const { data, error } = await supabase
       .from('clips')
       .select('*')
@@ -92,12 +90,15 @@ function Collections() {
 
     setCollections(grouped)
     setLoading(false)
-  }
+    }
 
-  function formatNum(value) {
-    if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`
-    if (value >= 1000) return `${(value / 1000).toFixed(1)}K`
-    return value || 0
+    fetchCollections()
+  }, [attempt])
+
+  function retry() {
+    setLoading(true)
+    setError(false)
+    setAttempt((value) => value + 1)
   }
 
   const isEmpty = GAMES.every((game) => (collections[game.name] || []).length === 0)
@@ -124,7 +125,7 @@ function Collections() {
             Browse By Game 🗂️
           </h1>
           <p className="text-slate-500 text-sm tracking-widest">
-            Playable frags grouped by game
+            Frags grouped by game
           </p>
         </div>
 
@@ -152,7 +153,7 @@ function Collections() {
             </p>
             <button
               type="button"
-              onClick={fetchCollections}
+              onClick={retry}
               className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-6 py-3 rounded-lg font-black text-sm tracking-widest hover:brightness-110 transition-all"
               style={{ fontFamily: 'monospace' }}
             >
@@ -256,7 +257,7 @@ function Collections() {
                           {game.name}
                         </h2>
                         <p className="text-slate-600 text-xs">
-                          {clips.length} playable clip{clips.length !== 1 ? 's' : ''}
+                          {clips.length} clip{clips.length !== 1 ? 's' : ''}
                         </p>
                       </div>
                     </div>
@@ -283,23 +284,13 @@ function Collections() {
                         className="flex-shrink-0 w-44 cursor-pointer group text-left"
                       >
                         <div
-                          className="w-44 h-28 rounded-xl overflow-hidden relative mb-2 border transition-all duration-300 group-hover:scale-105"
+                          className="w-44 h-28 rounded-xl overflow-hidden relative mb-2 border flex items-center justify-center transition-all duration-300 group-hover:scale-105"
                           style={{
                             borderColor: `${game.color}22`,
                             background: `linear-gradient(135deg, #0b1425, ${game.color}22)`,
                           }}
                         >
-                          {clip.thumbnail_url ? (
-                            <img
-                              src={clip.thumbnail_url}
-                              alt={clip.title || 'Clip thumbnail'}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-4xl">
-                              {clip.emoji || game.emoji}
-                            </div>
-                          )}
+                          <Thumb clip={clip} className="text-4xl" />
 
                           <div
                             className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200"

@@ -2,62 +2,54 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { timeAgo } from '../lib/format'
 import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
+import { commentError } from '../lib/social'
+import Avatar from './Avatar'
 
 function CommentModal({ clip, onClose }) {
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
+  const toast = useToast()
 
   const [comments, setComments] = useState([])
-  const [usernames, setUsernames] = useState({})
-  const [verifiedMap, setVerifiedMap] = useState({})
+  const [people, setPeople] = useState({})
   const [loading, setLoading] = useState(true)
   const [newComment, setNewComment] = useState('')
   const [posting, setPosting] = useState(false)
 
   useEffect(() => {
-    if (clip?.id) fetchComments()
-  }, [clip?.id])
+    let active = true
 
-  async function fetchComments() {
-    setLoading(true)
+    async function load() {
+      const { data } = await supabase
+        .from('comments')
+        .select('*')
+        .eq('clip_id', clip.id)
+        .order('created_at', { ascending: false })
+      const rows = data || []
 
-    const { data } = await supabase
-      .from('comments')
-      .select('*')
-      .eq('clip_id', clip.id)
-      .order('created_at', { ascending: false })
-
-    const commentData = data || []
-    setComments(commentData)
-
-    const uniqueIds = [...new Set(commentData.map((c) => c.user_id).filter(Boolean))]
-
-    if (uniqueIds.length > 0) {
       const { data: profiles } = await supabase
         .from('profiles')
-        .select('user_id, username, verified')
-        .in('user_id', uniqueIds)
+        .select('user_id, username, verified, avatar_url')
+        .in('user_id', [...new Set(rows.map((row) => row.user_id))])
+      if (!active) return
 
-      if (profiles) {
-        const uMap = {}
-        const vMap = {}
-        profiles.forEach((p) => {
-          uMap[p.user_id] = p.username
-          vMap[p.user_id] = p.verified || false
-        })
-        setUsernames(uMap)
-        setVerifiedMap(vMap)
-      }
+      setPeople(Object.fromEntries((profiles || []).map((row) => [row.user_id, row])))
+      setComments(rows)
+      setLoading(false)
     }
 
-    setLoading(false)
-  }
+    load()
+    return () => {
+      active = false
+    }
+  }, [clip.id])
 
   async function handleSubmit() {
     if (!user) {
-      onClose()
-      navigate('/auth')
+      navigate('/auth', { state: { from: `/clip/${clip.id}` } })
       return
     }
 
@@ -67,66 +59,24 @@ function CommentModal({ clip, onClose }) {
 
     const { data, error } = await supabase
       .from('comments')
-      .insert({ user_id: user.id, clip_id: Number(clip.id), text })
+      .insert({ user_id: user.id, clip_id: clip.id, text })
       .select()
       .single()
 
-    if (!error && data) {
-      // Resolve current user's username if not already loaded
-      if (!usernames[user.id]) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('username, verified')
-          .eq('user_id', user.id)
-          .single()
-
-        if (profile?.username) {
-          setUsernames((prev) => ({ ...prev, [user.id]: profile.username }))
-          setVerifiedMap((prev) => ({ ...prev, [user.id]: profile.verified || false }))
-        }
-      }
-
+    if (error) {
+      toast.error(commentError(error))
+    } else {
+      setPeople((prev) => ({ ...prev, [user.id]: prev[user.id] || profile }))
       setComments((prev) => [data, ...prev])
       setNewComment('')
-
-      // Notify clip owner
-      if (clip.user_id && user.id !== clip.user_id) {
-        await supabase.from('notifications').insert({
-          user_id: clip.user_id,
-          from_user_id: user.id,
-          type: 'comment',
-          clip_id: Number(clip.id),
-          message: `commented on your clip "${clip.title}"`,
-          read: false,
-        })
-      }
     }
-
     setPosting(false)
   }
 
-  function getUsername(userId) {
-    return usernames[userId] || userId?.slice(0, 8) || 'user'
-  }
-
-  function handleUsernameClick(userId) {
-    const username = usernames[userId]
-    if (username) {
-      onClose()
-      navigate(`/u/${username}`)
-    }
-  }
-
-  function formatTime(timestamp) {
-    const diff = Math.floor((Date.now() - new Date(timestamp).getTime()) / 1000)
-    if (diff < 60) return 'just now'
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-    return `${Math.floor(diff / 86400)}d ago`
-  }
+  const getUsername = (userId) => people[userId]?.username || 'player'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center px-4 pb-4 md:pb-0">
+    <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center px-4 pb-4 md:pb-0">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
 
       <div className="relative w-full max-w-lg bg-[#0b1425] border border-cyan-500/20 rounded-xl overflow-hidden z-10">
@@ -141,7 +91,8 @@ function CommentModal({ clip, onClose }) {
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full border border-cyan-500/20 flex items-center justify-center text-slate-400 hover:border-cyan-400 hover:text-cyan-400 transition-all duration-200"
+            aria-label="Close"
+            className="w-11 h-11 rounded-full border border-cyan-500/20 flex items-center justify-center text-slate-400 hover:border-cyan-400 hover:text-cyan-400 transition-all duration-200"
           >
             ✕
           </button>
@@ -172,28 +123,29 @@ function CommentModal({ clip, onClose }) {
 
           {!loading && comments.map((comment) => (
             <div key={comment.id} className="flex gap-3">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-400 to-purple-500 flex items-center justify-center text-xs font-black text-black flex-shrink-0">
-                {getUsername(comment.user_id)[0]?.toUpperCase() || 'U'}
-              </div>
-              <div className="flex-1">
+              <Avatar
+                url={people[comment.user_id]?.avatar_url}
+                name={getUsername(comment.user_id)}
+                className="w-8 h-8 text-xs"
+              />
+              <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1">
-                  {/* ✅ Clickable username → /u/:username */}
-                  {usernames[comment.user_id] ? (
+                  {people[comment.user_id] ? (
                     <button
                       className="text-cyan-400 text-xs font-bold hover:text-cyan-300 transition-colors"
-                      onClick={() => handleUsernameClick(comment.user_id)}
+                      onClick={() => navigate(`/u/${people[comment.user_id].username}`)}
                     >
-                      @{usernames[comment.user_id]}
+                      @{people[comment.user_id].username}
                     </button>
                   ) : (
                     <span className="text-cyan-400 text-xs font-bold">
                       @{getUsername(comment.user_id)}
                     </span>
                   )}
-                  {verifiedMap[comment.user_id] && <span className="text-xs">✅</span>}
-                  <span className="text-slate-600 text-xs">{formatTime(comment.created_at)}</span>
+                  {people[comment.user_id]?.verified && <span className="text-xs">✅</span>}
+                  <span className="text-slate-600 text-xs">{timeAgo(comment.created_at)}</span>
                 </div>
-                <p className="text-slate-300 text-sm leading-relaxed">{comment.text}</p>
+                <p className="text-slate-300 text-sm leading-relaxed break-words">{comment.text}</p>
               </div>
             </div>
           ))}
@@ -207,12 +159,15 @@ function CommentModal({ clip, onClose }) {
             value={newComment}
             onChange={(e) => setNewComment(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
-            disabled={posting}
-            className="flex-1 bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-2 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600 disabled:opacity-50"
+            readOnly={!user}
+            onClick={() => !user && handleSubmit()}
+            maxLength={500}
+            aria-label="Comment"
+            className="min-w-0 flex-1 bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-2 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600 disabled:opacity-50"
           />
           <button
             onClick={handleSubmit}
-            disabled={posting || !newComment.trim()}
+            disabled={posting || (user && !newComment.trim())}
             className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-4 py-2 rounded-lg font-black text-xs tracking-widest hover:brightness-110 transition-all duration-200 disabled:opacity-50"
             style={{ fontFamily: 'monospace' }}
           >

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import Thumb from './Thumb'
 
 const gameColors = {
   BGMI: '#00f5ff',
@@ -18,52 +19,36 @@ function Trending() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    fetchTrending()
-  }, [])
+    let active = true
 
-  async function fetchTrending() {
-    setLoading(true)
+    async function load() {
+      const { data } = await supabase
+        .from('clips')
+        .select('*')
+        .not('video_url', 'is', null)
+        .order('views', { ascending: false })
+        .limit(4)
+      const rows = data || []
 
-    const { data, error } = await supabase
-      .from('clips')
-      .select('*')
-      .not('video_url', 'is', null)
-      .order('views', { ascending: false })
-      .limit(4)
-
-    if (error) {
-      console.error('Trending clips error:', error.message)
-      setLoading(false)
-      return
-    }
-
-    const clipData = data || []
-    setClips(clipData)
-
-    const uniqueIds = [...new Set(clipData.map((clip) => clip.user_id).filter(Boolean))]
-
-    if (uniqueIds.length > 0) {
       const { data: profiles } = await supabase
         .from('profiles')
         .select('user_id, username')
-        .in('user_id', uniqueIds)
+        .in('user_id', [...new Set(rows.map((clip) => clip.user_id).filter(Boolean))])
+      if (!active) return
 
-      if (profiles) {
-        const map = {}
-
-        profiles.forEach((profile) => {
-          map[profile.user_id] = profile.username
-        })
-
-        setUsernames(map)
-      }
+      setUsernames(Object.fromEntries((profiles || []).map((row) => [row.user_id, row.username])))
+      setClips(rows)
+      setLoading(false)
     }
 
-    setLoading(false)
-  }
+    load()
+    return () => {
+      active = false
+    }
+  }, [])
 
   function getUsername(userId) {
-    return usernames[userId] ? `@${usernames[userId]}` : `@${userId?.slice(0, 8) || 'creator'}`
+    return usernames[userId] ? `@${usernames[userId]}` : '@creator'
   }
 
   return (
@@ -121,15 +106,7 @@ function Trending() {
                         borderBottom: `2px solid ${color}33`,
                       }}
                     >
-                      {clip.thumbnail_url ? (
-                        <img
-                          src={clip.thumbnail_url}
-                          alt={clip.title || 'Trending clip'}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <span className="text-5xl">{clip.emoji || '🎮'}</span>
-                      )}
+                      <Thumb clip={clip} className="text-5xl" />
 
                       <div className="absolute w-12 h-12 rounded-full border-2 border-white/20 bg-black/50 flex items-center justify-center text-sm backdrop-blur-sm group-hover:border-cyan-400/60 group-hover:scale-110 transition-all duration-300">
                         ▶
@@ -182,7 +159,7 @@ function Trending() {
         {!loading && clips.length === 0 && (
           <div className="border border-cyan-500/10 bg-[#0b1425] rounded-lg p-8 text-center">
             <div className="text-4xl mb-3">🎮</div>
-            <p className="text-slate-400 text-sm">No playable trending clips yet.</p>
+            <p className="text-slate-400 text-sm">No clips yet.</p>
             <button
               type="button"
               onClick={() => navigate('/upload')}

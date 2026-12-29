@@ -16,9 +16,40 @@
   --muted: #64748b;
 }
 
-* {
-  transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
+html {
+  background: var(--bg);
+  color: var(--text);
 }
+
+button,
+[role='button'] {
+  cursor: pointer;
+}
+
+/* The pages use fixed dark colours, so the light theme maps them here.
+   Anything inside .keep-dark (videos, player, bottom bar) stays dark. */
+.light-mode .bg-\[\#0b1425\]:not(.keep-dark *) { background-color: #ffffff; }
+.light-mode :is(.bg-\[\#040810\], .bg-\[\#070d1a\]):not(.keep-dark *) { background-color: #f0f4f8; }
+.light-mode .text-white:not(.keep-dark *) { color: #0f172a; }
+.light-mode .text-slate-300:not(.keep-dark *) { color: #334155; }
+.light-mode :is(.text-slate-400, .text-slate-500, .text-slate-600, .text-slate-700):not(.keep-dark *) { color: #526077; }
+.light-mode :is(.text-cyan-300, .text-cyan-400):not(.keep-dark *) { color: #0e7490; }
+.light-mode .text-purple-400:not(.keep-dark *) { color: #7e22ce; }
+.light-mode .text-green-400:not(.keep-dark *) { color: #15803d; }
+.light-mode .text-red-400:not(.keep-dark *) { color: #b91c1c; }
+.light-mode .text-orange-400:not(.keep-dark *) { color: #c2410c; }
+.light-mode .text-yellow-400:not(.keep-dark *) { color: #a16207; }
+.light-mode .from-cyan-400.text-transparent:not(.keep-dark *) { --tw-gradient-from: #0891b2; }
+
+/* The same for the neon colours that games and genres set directly. */
+.light-mode [style*='color: rgb(0, 245, 255)']:not(.keep-dark *) { color: #0e7490 !important; }
+.light-mode [style*='color: rgb(255, 215, 0)']:not(.keep-dark *) { color: #a16207 !important; }
+.light-mode [style*='color: rgb(255, 107, 53)']:not(.keep-dark *) { color: #c2410c !important; }
+.light-mode [style*='color: rgb(37, 211, 102)']:not(.keep-dark *) { color: #15803d !important; }
+.light-mode .bg-black\/50 { color: #ffffff; }
+
+/* Slate 600 and 700 are too dark to read on this background. */
+html:not(.light-mode) :is(.text-slate-600, .text-slate-700) { color: #7c8aa0; }
 
 @keyframes shimmer {
   0% { background-position: 200% 0; }
@@ -44,4 +75,13 @@
 
 .animate-toast-in {
   animation: toast-in 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

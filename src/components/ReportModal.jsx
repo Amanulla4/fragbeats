@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
 
 const REASONS = [
   '🔞 Inappropriate content',
@@ -15,13 +16,14 @@ const REASONS = [
 function ReportModal({ clip, onClose }) {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const toast = useToast()
   const [selected, setSelected] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [alreadyReported, setAlreadyReported] = useState(false)
 
   async function handleSubmit() {
-    if (!user) { navigate('/auth'); return }
+    if (!user) { navigate('/auth', { state: { from: `/clip/${clip.id}` } }); return }
     if (!selected) return
     setLoading(true)
 
@@ -33,6 +35,8 @@ function ReportModal({ clip, onClose }) {
 
     if (error?.code === '23505') {
       setAlreadyReported(true)
+    } else if (error) {
+      toast.error('Could not send the report. Try again.')
     } else {
       setSubmitted(true)
     }
@@ -45,7 +49,7 @@ function ReportModal({ clip, onClose }) {
       onClick={onClose}>
       <div
         className="w-full max-w-sm rounded-2xl border border-cyan-500/20 p-6"
-        style={{ background: '#0b1425' }}
+        style={{ background: 'var(--card)' }}
         onClick={e => e.stopPropagation()}>
 
         {submitted ? (
@@ -113,8 +117,8 @@ function ReportModal({ clip, onClose }) {
               className="w-full py-3 rounded-lg font-black text-xs tracking-widest transition-all duration-200 disabled:opacity-40"
               style={{
                 fontFamily: 'monospace',
-                background: selected ? 'linear-gradient(to right, #ff2d55, #bf00ff)' : undefined,
-                color: selected ? 'white' : undefined,
+                background: selected ? 'linear-gradient(to right, #ff2d55, #bf00ff)' : 'transparent',
+                color: selected ? 'white' : 'var(--text)',
                 border: selected ? 'none' : '1px solid rgba(100,116,139,0.3)',
               }}>
               {loading ? 'SUBMITTING...' : '🚩 SUBMIT REPORT'}

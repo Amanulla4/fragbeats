@@ -47,6 +47,9 @@ The migrations are in `supabase/migrations`. The rules that matter:
 
 To give a creator the verified badge, set `verified` in the `profiles` table in the Supabase dashboard.
 
+**Password emails** need two settings in the Supabase dashboard, under Authentication: a custom SMTP server
+(the built-in one only sends to your own team), and `https://fragbeats.vercel.app/**` in the redirect URLs.
+
 ---
 
 ## ⚡ Run it

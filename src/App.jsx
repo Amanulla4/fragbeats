@@ -29,6 +29,7 @@ const Terms = lazy(() => import('./pages/Terms'))
 const Blog = lazy(() => import('./pages/Blog'))
 const Feed = lazy(() => import('./pages/Feed'))
 const Collections = lazy(() => import('./pages/Collections'))
+const ResetPassword = lazy(() => import('./pages/ResetPassword'))
 const Onboarding = lazy(() => import('./pages/Onboarding'))
 
 // Signed out goes to login, no username yet goes to onboarding.
@@ -82,6 +83,7 @@ function AppRoutes() {
           <Route path="/collections" element={<Collections />} />
           <Route path="/clip/:id" element={<ClipDetail key={pathname} />} />
           <Route path="/u/:username" element={<PublicProfile key={pathname} />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/onboarding" element={<OnboardingRoute />} />
           <Route path="/upload" element={guarded(<Upload />)} />
           <Route path="/profile" element={guarded(<Profile />)} />

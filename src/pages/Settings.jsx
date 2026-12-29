@@ -1,6 +1,6 @@
 // src/pages/Settings.jsx
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Avatar from '../components/Avatar'
 import Footer from '../components/Footer'
 import Navbar from '../components/Navbar'
@@ -173,6 +173,10 @@ function Account() {
           {busy ? 'SAVING...' : 'SAVE CHANGES'}
         </button>
       </div>
+
+      <Link to="/reset-password" className="inline-block mt-6 py-2 text-cyan-400 text-sm font-bold hover:underline">
+        Change password
+      </Link>
     </Panel>
   )
 }

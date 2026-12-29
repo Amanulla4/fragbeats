@@ -169,6 +169,12 @@ function Auth() {
             />
           </div>
 
+          {isLogin && (
+            <Link to="/reset-password" className="self-end -mt-2 py-1 text-cyan-400 text-xs hover:underline">
+              Forgot password?
+            </Link>
+          )}
+
           <button
             type="submit"
             disabled={loading}

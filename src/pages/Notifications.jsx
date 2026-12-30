@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Bell, Flag, Heart, MessageCircle, Shield, Swords, Trophy, UserPlus, WifiOff } from 'lucide-react'
+import AlertsPrompt from '../components/AlertsPrompt'
 import Avatar from '../components/Avatar'
 import Empty from '../components/Empty'
 import Footer from '../components/Footer'
@@ -86,6 +87,7 @@ function Notifications() {
 
       <main className="max-w-2xl mx-auto px-4 md:px-8 pt-24 pb-20">
         <h1 className="text-4xl mb-5">Activity</h1>
+        <AlertsPrompt />
 
         <div className="flex flex-wrap gap-2 mb-5">
           {FILTERS.map((item) => (

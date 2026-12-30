@@ -1,5 +1,6 @@
 // src/context/AuthContext.jsx
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { releasePush } from '../lib/push'
 import { supabase } from '../lib/supabase'
 
 const AuthContext = createContext()
@@ -63,6 +64,7 @@ export function AuthProvider({ children }) {
   )
 
   const signOut = useCallback(async () => {
+    await releasePush()
     await supabase.auth.signOut({ scope: 'local' })
     setUser(null)
   }, [])

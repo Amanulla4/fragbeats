@@ -59,6 +59,26 @@ self.addEventListener('fetch', (event) => {
   }
 })
 
+// Sent by the send-push function, also when the app is closed.
+self.addEventListener('push', (event) => {
+  let message = {}
+  try {
+    message = event.data.json()
+  } catch {
+    // Shows the general text below.
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(message.title || 'FragBeats', {
+      body: message.body || 'Something new is waiting for you.',
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
+      tag: message.tag,
+      data: { url: message.url },
+    })
+  )
+})
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const url = event.notification.data?.url || '/notifications'

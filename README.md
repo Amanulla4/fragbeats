@@ -22,7 +22,7 @@ No noise. No dancing. Just frags and vibes.
 - 🎵 **Music** — 8 original loops (`public/audio`) that play with the clip and in the mini player
 - 🎬 **Explore, Collections, Search** — filters, shelves by game, clips and creators
 - ❤️ **Likes, comments with replies, saves, follows, reports**
-- 🔔 **Notifications** — live badge, optional alerts on the device
+- 🔔 **Notifications** — live badge, optional alerts on the device, also when the app is closed
 - 📊 **Analytics and leaderboard**
 - 🔗 **Link previews** — a shared clip shows its own title and picture (`api/clip.js`)
 - ⚔️ **Challenge of the week** — join with a clip, most likes on Sunday night wins a badge
@@ -48,6 +48,7 @@ The migrations are in `supabase/migrations`. The rules that matter:
 - Everyone can delete only their own clips, comments and files. File names start with the owner's user id.
 - Waitlist entries and contact messages are in the tables `waitlist` and `contact_messages`. Admins see them at `/admin`.
 - A challenge runs from Monday to Sunday, India time. The database picks the winner when someone opens the app after that. It counts only likes from other players, given before the week ended.
+- Alerts on phones: a trigger on `notifications` calls the edge function `supabase/functions/send-push`. It made its own push keys, which are stored in `private.push_settings`. Deploy it with JWT checking off; it checks a secret of the database instead.
 - Admins are listed in `private.admins`. The database checks every admin action. To add one, run in the SQL editor:
   `insert into private.admins select user_id from profiles where username = 'their_username';`
 

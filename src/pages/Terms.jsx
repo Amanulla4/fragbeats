@@ -44,7 +44,7 @@ const TERMS = [
 const PRIVACY = [
   {
     title: '1. Information We Collect',
-    content: 'We collect information you provide when creating an account (name, email), content you upload (clips, music preferences), and usage data (pages visited, features used) to improve our service.'
+    content: 'We collect information you provide when creating an account (name, email), content you upload (clips, music preferences), and usage data (pages visited, features used) to improve our service. If you turn on alerts, we store the notification address of your device. It is deleted when you turn alerts off, log out or delete your account.'
   },
   {
     title: '2. How We Use Your Information',

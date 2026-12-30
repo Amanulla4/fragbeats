@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
 import { USERNAME_HELP, cleanUsername, isValidUsername, removeFiles, updateProfile } from '../lib/profile'
+import { isPushOn, pushSupport, turnOffPush, turnOnPush } from '../lib/push'
 import { supabase } from '../lib/supabase'
 import { makeAvatar } from '../lib/video'
 
@@ -200,29 +201,41 @@ function ProfileToggle({ field, title, text }) {
 }
 
 function DeviceAlerts() {
-  const supported = 'Notification' in window && 'serviceWorker' in navigator
-  const [permission, setPermission] = useState(supported ? Notification.permission : 'unsupported')
+  const toast = useToast()
+  const [support, setSupport] = useState(pushSupport)
+  const [on, setOn] = useState(isPushOn)
+  const [busy, setBusy] = useState(false)
+
+  async function change(next) {
+    setBusy(true)
+    try {
+      if (next) {
+        setOn(await turnOnPush())
+        setSupport(pushSupport())
+      } else {
+        await turnOffPush()
+        setOn(false)
+      }
+    } catch (error) {
+      console.error('Push error:', error)
+      toast.error('Could not change alerts. Try again.')
+      setOn(isPushOn())
+    }
+    setBusy(false)
+  }
 
   return (
     <Row
       title="Alerts on this device"
       text={
         {
-          granted: 'On. You get an alert while FragBeats is open in a tab or in the background.',
-          denied: 'Blocked. Allow notifications for this site in your browser settings.',
+          blocked: 'Blocked. Allow notifications for FragBeats in your browser settings, then open this page again.',
+          'needs-install': 'On an iPhone, first add FragBeats to your Home Screen: tap Share, then Add to Home Screen.',
           unsupported: 'This browser does not support alerts.',
-        }[permission] || 'Shows a system alert while FragBeats is open in a tab or in the background.'
+        }[support] || 'Get an alert on this phone or computer, also when FragBeats is closed.'
       }
     >
-      {permission === 'default' && (
-        <button
-          type="button"
-          onClick={async () => setPermission(await Notification.requestPermission())}
-          className="btn flex-shrink-0"
-        >
-          Turn on
-        </button>
-      )}
+      {support === 'ready' && <Toggle label="Alerts on this device" value={on} onChange={change} disabled={busy} />}
     </Row>
   )
 }

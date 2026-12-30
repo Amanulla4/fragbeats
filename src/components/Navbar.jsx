@@ -128,10 +128,10 @@ function Navbar({ bottomOnly = false }) {
               </Link>
             ) : (
               <>
-                <Link to="/auth" className="btn hidden md:inline-flex mx-1">
+                <Link to="/auth" className="whitespace-nowrap btn hidden md:inline-flex mx-1">
                   Log in
                 </Link>
-                <Link to="/auth" state={{ signup: true }} className="btn btn-primary hidden md:inline-flex mr-1">
+                <Link to="/auth" state={{ signup: true }} className="whitespace-nowrap btn btn-primary hidden md:inline-flex mr-1">
                   Sign up
                 </Link>
               </>

@@ -100,7 +100,7 @@ function Terms() {
         </div>
 
         <h1 className="text-4xl">{activeTab}</h1>
-        <p className="text-muted mt-2">Last updated: January 2025</p>
+        <p className="text-muted mt-2">Last updated: December 2026</p>
 
         {(activeTab === TABS[0] ? TERMS : PRIVACY).map((section) => (
           <section key={section.title} className="mt-7">

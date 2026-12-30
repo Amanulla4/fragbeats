@@ -4,7 +4,7 @@ import { useAuth } from './AuthContext'
 
 const NotificationContext = createContext()
 
-const TYPE_ICON = { like: '❤️', comment: '💬', follow: '👤', report: '🚩', removed: '🛡️' }
+const TYPE_ICON = { like: '❤️', comment: '💬', follow: '👤', report: '🚩', removed: '🛡️', winner: '🏆' }
 
 async function countUnread(userId) {
   const { count, error } = await supabase

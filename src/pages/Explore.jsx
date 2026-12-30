@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Search, WifiOff } from 'lucide-react'
+import ChallengeBanner from '../components/ChallengeBanner'
 import ClipCard, { ClipGridSkeleton } from '../components/ClipCard'
 import Empty from '../components/Empty'
 import Footer from '../components/Footer'
@@ -138,6 +139,7 @@ function Explore() {
 
       <main className="max-w-7xl mx-auto px-4 md:px-8 pt-24 pb-20">
         <h1 className="text-4xl mb-5">Explore</h1>
+        <ChallengeBanner className="mb-5 max-w-xl" />
 
         <div className="relative mb-4 max-w-xl">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted" aria-hidden="true" />

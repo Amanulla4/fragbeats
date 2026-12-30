@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Play, Plus } from 'lucide-react'
+import ChallengeBanner from '../components/ChallengeBanner'
 import ClipCard, { ClipGridSkeleton } from '../components/ClipCard'
 import Empty from '../components/Empty'
 import Footer from '../components/Footer'
@@ -92,7 +93,9 @@ function Home() {
           </div>
         </section>
 
-        <section className="mt-20 md:mt-28">
+        <ChallengeBanner className="mt-12 md:mt-16" />
+
+        <section className="mt-16 md:mt-24">
           <div className="flex items-end justify-between gap-4 mb-6">
             <h2 className="text-3xl">Most watched</h2>
             <Link to="/explore" className="text-accent font-medium py-2 hover:underline">

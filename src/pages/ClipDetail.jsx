@@ -1,7 +1,7 @@
 // src/pages/ClipDetail.jsx
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Bookmark, Flag, Heart, Music, Share2, Trash2, VideoOff } from 'lucide-react'
+import { Bookmark, Flag, Heart, Music, Share2, Swords, Trash2, Trophy, VideoOff } from 'lucide-react'
 import Avatar from '../components/Avatar'
 import ClipCard from '../components/ClipCard'
 import Comments from '../components/Comments'
@@ -52,7 +52,11 @@ function ClipDetail() {
     let active = true
 
     async function load() {
-      const { data } = await supabase.from('clips').select('*').eq('id', id).maybeSingle()
+      const { data } = await supabase
+        .from('clips')
+        .select('*, challenge:challenges!clips_challenge_id_fkey(title, winner_clip_id)')
+        .eq('id', id)
+        .maybeSingle()
       if (!active) return
 
       if (!data) {
@@ -243,6 +247,15 @@ function ClipDetail() {
                 </span>
               )}
             </p>
+            {clip.challenge && (
+              <Link to="/challenge" className="inline-flex items-center gap-2 mt-3 rounded-lg bg-raised px-2.5 py-1 font-semibold">
+                {clip.challenge.winner_clip_id === clip.id ? (
+                  <><Trophy className="icon text-accent" aria-hidden="true" /> Weekly winner: {clip.challenge.title}</>
+                ) : (
+                  <><Swords className="icon text-accent" aria-hidden="true" /> Challenge: {clip.challenge.title}</>
+                )}
+              </Link>
+            )}
 
             <div className="flex flex-wrap gap-2 mt-5">
               <button

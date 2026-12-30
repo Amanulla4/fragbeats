@@ -31,16 +31,17 @@ const Blog = lazy(() => import('./pages/Blog'))
 const Feed = lazy(() => import('./pages/Feed'))
 const Collections = lazy(() => import('./pages/Collections'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
+const Challenge = lazy(() => import('./pages/Challenge'))
 const Admin = lazy(() => import('./pages/Admin'))
 const Onboarding = lazy(() => import('./pages/Onboarding'))
 
 // Signed out goes to login, no username yet goes to onboarding.
 function OnboardingGuard({ children }) {
   const { user, loading, profile, profileLoading, profileFailed, refreshProfile } = useAuth()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
 
   if (loading || profileLoading) return <PageLoader />
-  if (!user) return <Navigate to="/auth" replace state={{ from: pathname }} />
+  if (!user) return <Navigate to="/auth" replace state={{ from: pathname + search }} />
   if (profile?.username) return children
 
   if (profileFailed) {
@@ -84,6 +85,7 @@ function AppRoutes() {
           <Route path="/music" element={<Music />} />
           <Route path="/search" element={<Search />} />
           <Route path="/leaderboard" element={<Leaderboard />} />
+          <Route path="/challenge" element={<Challenge />} />
           <Route path="/collections" element={<Collections />} />
           <Route path="/clip/:id" element={<ClipDetail key={pathname} />} />
           <Route path="/u/:username" element={<PublicProfile key={pathname} />} />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Copy, Flag, Lock, Mail, Trash2, Users, WifiOff } from 'lucide-react'
+import AdminChallenges from '../components/AdminChallenges'
 import Empty from '../components/Empty'
 import Footer from '../components/Footer'
 import Modal from '../components/Modal'
@@ -14,6 +15,7 @@ import { supabase } from '../lib/supabase'
 
 const TABS = [
   { key: 'reports', name: 'Reports' },
+  { key: 'challenges', name: 'Challenges' },
   { key: 'messages', name: 'Messages' },
   { key: 'waitlist', name: 'Waitlist' },
 ]
@@ -99,7 +101,7 @@ function Admin() {
             <div className="flex flex-wrap gap-2 mb-6">
               {TABS.map(({ key, name }) => (
                 <button key={key} type="button" onClick={() => setTab(key)} aria-pressed={tab === key} className="chip">
-                  {name}{data && ` (${data[key].length})`}
+                  {name}{data?.[key] && ` (${data[key].length})`}
                 </button>
               ))}
             </div>
@@ -145,6 +147,8 @@ function Admin() {
                 </ul>
               )
             )}
+
+            {data && tab === 'challenges' && <AdminChallenges />}
 
             {data && tab === 'messages' && (
               data.messages.length === 0 ? (

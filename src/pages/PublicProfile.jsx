@@ -138,6 +138,7 @@ function PublicProfile() {
 
       <main className="max-w-6xl mx-auto px-4 md:px-8 pt-24 pb-20">
         <ProfileHeader
+          userId={creatorId}
           profile={profile}
           stats={[
             [clips.length, plural(clips.length, 'clip')],

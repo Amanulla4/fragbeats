@@ -25,7 +25,8 @@ No noise. No dancing. Just frags and vibes.
 - 🔔 **Notifications** — live badge, optional alerts on the device
 - 📊 **Analytics and leaderboard**
 - 🔗 **Link previews** — a shared clip shows its own title and picture (`api/clip.js`)
-- 🛡️ **Admin page** — reports, messages and waitlist at `/admin`
+- ⚔️ **Challenge of the week** — join with a clip, most likes on Sunday night wins a badge
+- 🛡️ **Admin page** — reports, challenges, messages and waitlist at `/admin`
 - 🌙 **Dark and light theme**
 - 📱 **PWA** — installable, opens offline
 
@@ -46,6 +47,7 @@ The migrations are in `supabase/migrations`. The rules that matter:
 - Email addresses and the verified badge cannot be read or changed through the public API.
 - Everyone can delete only their own clips, comments and files. File names start with the owner's user id.
 - Waitlist entries and contact messages are in the tables `waitlist` and `contact_messages`. Admins see them at `/admin`.
+- A challenge runs from Monday to Sunday, India time. The database picks the winner when someone opens the app after that. It counts only likes from other players, given before the week ended.
 - Admins are listed in `private.admins`. The database checks every admin action. To add one, run in the SQL editor:
   `insert into private.admins select user_id from profiles where username = 'their_username';`
 

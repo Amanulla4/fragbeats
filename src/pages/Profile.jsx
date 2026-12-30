@@ -175,6 +175,7 @@ function Profile() {
 
       <main className="max-w-6xl mx-auto px-4 md:px-8 pt-24 pb-20">
         <ProfileHeader
+          userId={user.id}
           profile={profile}
           note={user.email}
           stats={[

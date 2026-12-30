@@ -1,7 +1,7 @@
 // src/pages/Upload.jsx
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Check, Film, UploadCloud } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Check, Film, Swords, UploadCloud } from 'lucide-react'
 import Footer from '../components/Footer'
 import Navbar from '../components/Navbar'
 import SEO from '../components/SEO'
@@ -10,6 +10,7 @@ import Trimmer from '../components/Trimmer'
 import { useAuth } from '../context/AuthContext'
 import { useMusic } from '../context/MusicContext'
 import { useToast } from '../context/ToastContext'
+import { loadChallenge } from '../lib/challenge'
 import { canShrink, secondsThatFit, shrinkVideo } from '../lib/compress'
 import { GAMES } from '../lib/games'
 import { removeFiles } from '../lib/profile'
@@ -41,6 +42,22 @@ function Upload() {
   const [selectedGame, setSelectedGame] = useState('')
   const [selectedTrack, setSelectedTrack] = useState(null)
   const [title, setTitle] = useState('')
+
+  // The challenge of the week, when this player can still join it.
+  const [params] = useSearchParams()
+  const [challenge, setChallenge] = useState(null)
+  const [joining, setJoining] = useState(params.get('join') === '1')
+
+  useEffect(() => {
+    let active = true
+    loadChallenge()
+      .then(({ current }) => active && current && !current.my_clip_id && setChallenge(current))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
   const [saving, setSaving] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadStage, setUploadStage] = useState('')
@@ -236,7 +253,8 @@ function Upload() {
       setUploadProgress(90)
       setUploadStage('Saving…')
 
-      const { data: saved, error: dbError } = await supabase.from('clips').insert({
+      const joins = Boolean(challenge && joining)
+      const row = {
         title: title.trim() || 'Untitled clip',
         game: selectedGame,
         music: selectedTrack || null,
@@ -244,7 +262,13 @@ function Upload() {
         video_url: videoUrl,
         thumbnail_url: thumbnailUrl,
         user_id: user.id,
-      }).select('id').single()
+      }
+      const save = (extra) => supabase.from('clips').insert({ ...row, ...extra }).select('id').single()
+
+      let { data: saved, error: dbError } = await save(joins ? { challenge_id: challenge.id } : {})
+      // The week ended meanwhile, or another clip of theirs is already in.
+      const missedIt = joins && ['42501', '23505', '23503'].includes(dbError?.code)
+      if (missedIt) ({ data: saved, error: dbError } = await save({}))
 
       if (dbError) {
         // Do not leave files behind that no clip points to.
@@ -254,7 +278,8 @@ function Upload() {
 
       setUploadProgress(100)
       setUploadStage('Done')
-      toast.success('Your clip is live')
+      if (missedIt) toast.show('Your clip is live, but it could not join the challenge')
+      else toast.success(joins ? 'Your clip is live and in the challenge' : 'Your clip is live')
       navigate(`/clip/${saved.id}`)
 
     } catch (err) {
@@ -398,6 +423,22 @@ function Upload() {
                 </button>
               ))}
             </div>
+
+            {challenge && (
+              <label className="flex items-center gap-3 mt-6 rounded-xl border border-line bg-card px-4 py-3 cursor-pointer">
+                <Swords className="w-6 h-6 text-accent flex-shrink-0" aria-hidden="true" />
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold">Join this challenge</span>
+                  <span className="block text-muted text-sm break-words">{challenge.title}. One clip each week.</span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={joining}
+                  onChange={(event) => setJoining(event.target.checked)}
+                  className="w-6 h-6 accent-accent flex-shrink-0"
+                />
+              </label>
+            )}
 
             <div className="flex gap-3 mt-8">
               <button type="button" onClick={() => setStep(1)} className="btn">Back</button>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3, Bell, Compass, FolderOpen, LogIn, LogOut, Menu, Moon, Music, Play, Plus, Search,
-  Settings, Shield, Sun, Trophy, User,
+  Settings, Shield, Sun, Swords, Trophy, User,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationContext'
@@ -22,6 +22,7 @@ const BOTTOM = [
 const LINKS = [
   { icon: Compass, label: 'Explore', path: '/explore' },
   { icon: Play, label: 'Feed', path: '/feed' },
+  { icon: Swords, label: 'Challenge', path: '/challenge' },
   { icon: FolderOpen, label: 'Games', path: '/collections' },
   { icon: Music, label: 'Music', path: '/music' },
   { icon: Trophy, label: 'Leaderboard', path: '/leaderboard' },

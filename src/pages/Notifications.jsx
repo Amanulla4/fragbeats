@@ -1,7 +1,7 @@
 // src/pages/Notifications.jsx
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Bell, Flag, Heart, MessageCircle, Shield, UserPlus, WifiOff } from 'lucide-react'
+import { Bell, Flag, Heart, MessageCircle, Shield, Swords, Trophy, UserPlus, WifiOff } from 'lucide-react'
 import Avatar from '../components/Avatar'
 import Empty from '../components/Empty'
 import Footer from '../components/Footer'
@@ -20,7 +20,7 @@ const FILTERS = [
   { name: 'Follows', type: 'follow', empty: 'Nobody follows you yet.' },
 ]
 
-const ICONS = { like: Heart, comment: MessageCircle, follow: UserPlus, report: Flag, removed: Shield }
+const ICONS = { like: Heart, comment: MessageCircle, follow: UserPlus, report: Flag, removed: Shield, winner: Trophy, challenge: Swords }
 
 function Notifications() {
   const { user } = useAuth()

@@ -1,8 +1,8 @@
 // src/pages/Feed.jsx
 import { useState, useEffect, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  Bookmark, Check, Clapperboard, Heart, MessageCircle, Music, Play, Share2, Volume2, VolumeX, WifiOff,
+  Bookmark, Check, Clapperboard, Heart, MessageCircle, Music, Play, Share2, UserPlus, Users, Volume2, VolumeX, WifiOff,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { formatNum } from '../lib/format'
@@ -20,24 +20,47 @@ import Verified from '../components/Verified'
 
 const PAGE_SIZE = 100
 
-async function loadFeed(userId) {
-  const { data: clips, error } = await supabase
+const newestClips = () =>
+  supabase
     .from('clips')
     .select('*, comments(count)')
     .not('video_url', 'is', null)
     .order('created_at', { ascending: false })
     .limit(PAGE_SIZE)
 
+async function loadFollowedClips(creatorIds) {
+  // In groups, because a very long list does not fit in one address.
+  const groups = []
+  for (let i = 0; i < creatorIds.length; i += 100) groups.push(creatorIds.slice(i, i + 100))
+
+  const answers = await Promise.all(groups.map((ids) => newestClips().in('user_id', ids)))
+  return {
+    error: answers.find((answer) => answer.error)?.error,
+    data: answers
+      .flatMap((answer) => answer.data || [])
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, PAGE_SIZE),
+  }
+}
+
+async function loadFeed(userId, onlyFollowing) {
+  const follows = userId
+    ? await supabase.from('follows').select('following_id').eq('follower_id', userId)
+    : { data: [] }
+  if (onlyFollowing && follows.error) throw follows.error
+
+  const { data: clips, error } = onlyFollowing
+    ? await loadFollowedClips(follows.data.map((row) => row.following_id))
+    : await newestClips()
   if (error) throw error
 
-  const mine = (table, column, owner) =>
-    userId ? supabase.from(table).select(column).eq(owner, userId) : { data: [] }
+  const mine = (table) =>
+    userId ? supabase.from(table).select('clip_id').eq('user_id', userId) : { data: [] }
 
-  const [people, likes, follows, bookmarks] = await Promise.all([
+  const [people, likes, bookmarks] = await Promise.all([
     loadPeople(clips.map((clip) => clip.user_id)),
-    mine('clip_likes', 'clip_id', 'user_id'),
-    mine('follows', 'following_id', 'follower_id'),
-    mine('bookmarks', 'clip_id', 'user_id'),
+    mine('clip_likes'),
+    mine('bookmarks'),
   ])
 
   const asMap = (rows, key) => Object.fromEntries((rows || []).map((row) => [row[key], true]))
@@ -52,17 +75,26 @@ async function loadFeed(userId) {
 }
 
 function Feed() {
+  const [params] = useSearchParams()
+  const [soundOn, setSoundOn] = useState(false)
+  const tab = params.get('tab') === 'following' ? 'following' : 'latest'
+
+  return <FeedTab key={tab} tab={tab} soundOn={soundOn} setSoundOn={setSoundOn} />
+}
+
+function FeedTab({ tab, soundOn, setSoundOn }) {
   const navigate = useNavigate()
   const { user, loading: authLoading } = useAuth()
   const toast = useToast()
   const userId = user?.id
+  const onlyFollowing = tab === 'following'
+  const address = onlyFollowing ? '/feed?tab=following' : '/feed'
 
   const [clips, setClips] = useState([])
   const [creators, setCreators] = useState({})
   const [currentIndex, setCurrentIndex] = useState(0)
   const [status, setStatus] = useState('loading')
   const [attempt, setAttempt] = useState(0)
-  const [soundOn, setSoundOn] = useState(false)
   const [paused, setPaused] = useState(false)
   const [broken, setBroken] = useState({})
   const [likes, setLikes] = useState({})
@@ -81,7 +113,7 @@ function Feed() {
     if (authLoading) return undefined
     let active = true
 
-    loadFeed(userId)
+    loadFeed(userId, onlyFollowing)
       .then((feed) => {
         if (!active) return
         setClips(feed.clips)
@@ -99,7 +131,7 @@ function Feed() {
     return () => {
       active = false
     }
-  }, [userId, authLoading, attempt])
+  }, [userId, onlyFollowing, authLoading, attempt])
 
   // Plays the clip on screen and stops the others.
   useEffect(() => {
@@ -169,7 +201,7 @@ function Feed() {
   }
 
   async function handleLike(clip) {
-    if (!user) { navigate('/auth', { state: { from: '/feed' } }); return }
+    if (!user) { navigate('/auth', { state: { from: address } }); return }
 
     const on = !likes[clip.id]
     const show = (value) => {
@@ -189,7 +221,7 @@ function Feed() {
   }
 
   async function handleBookmark(clip) {
-    if (!user) { navigate('/auth', { state: { from: '/feed' } }); return }
+    if (!user) { navigate('/auth', { state: { from: address } }); return }
 
     const on = !bookmarks[clip.id]
     setBookmarks((prev) => ({ ...prev, [clip.id]: on }))
@@ -205,7 +237,7 @@ function Feed() {
   }
 
   async function handleFollow(clip) {
-    if (!user) { navigate('/auth', { state: { from: '/feed' } }); return }
+    if (!user) { navigate('/auth', { state: { from: address } }); return }
 
     const on = !following[clip.user_id]
     setFollowing((prev) => ({ ...prev, [clip.user_id]: on }))
@@ -232,49 +264,72 @@ function Feed() {
 
   const getUsername = (id) => creators[id]?.username || 'creator'
 
-  if (status !== 'ready' || clips.length === 0) {
+  const followsNobody = Object.keys(following).length === 0
+
+  function message() {
+    if (status === 'loading') return <p className="text-muted">Loading clips…</p>
+    if (status === 'error') {
+      return (
+        <Empty icon={WifiOff} title="The feed could not be loaded" text="Check your connection.">
+          <button
+            type="button"
+            onClick={() => { setStatus('loading'); setAttempt((value) => value + 1) }}
+            className="btn btn-primary"
+          >
+            Try again
+          </button>
+        </Empty>
+      )
+    }
+    if (onlyFollowing && !user) {
+      return (
+        <Empty icon={Users} title="Log in to see this" text="Clips from the creators you follow show up here.">
+          <Link to="/auth" state={{ from: address }} className="btn btn-primary">Log in</Link>
+        </Empty>
+      )
+    }
+    if (onlyFollowing && followsNobody) {
+      return (
+        <Empty icon={UserPlus} title="You follow nobody yet" text="Follow a creator, and their clips show up here.">
+          <Link to="/leaderboard" className="btn btn-primary">Find creators</Link>
+        </Empty>
+      )
+    }
+    if (onlyFollowing) {
+      return (
+        <Empty icon={Clapperboard} title="No clips yet" text="The creators you follow have not posted a clip.">
+          <Link to="/leaderboard" className="btn btn-primary">Find more creators</Link>
+        </Empty>
+      )
+    }
     return (
-      <div className="keep-dark min-h-screen bg-canvas flex items-center justify-center">
-        <SEO title="Feed" url="/feed" />
-        <Navbar />
-        {status === 'loading' && <p className="text-muted">Loading clips…</p>}
-        {status === 'error' && (
-          <Empty icon={WifiOff} title="The feed could not be loaded" text="Check your connection.">
-            <button
-              type="button"
-              onClick={() => { setStatus('loading'); setAttempt((value) => value + 1) }}
-              className="btn btn-primary"
-            >
-              Try again
-            </button>
-          </Empty>
-        )}
-        {status === 'ready' && (
-          <Empty icon={Clapperboard} title="No clips yet" text="Upload the first one.">
-            <Link to="/upload" className="btn btn-primary">Upload a clip</Link>
-          </Empty>
-        )}
-      </div>
+      <Empty icon={Clapperboard} title="No clips yet" text="Upload the first one.">
+        <Link to="/upload" className="btn btn-primary">Upload a clip</Link>
+      </Empty>
     )
   }
+
+  const hasClips = status === 'ready' && clips.length > 0
 
   const action = 'flex flex-col items-center gap-0.5 min-w-12 text-sm font-medium text-white'
   const round = 'w-12 h-12 rounded-full bg-black/45 lg:bg-raised flex items-center justify-center'
 
   return (
     <div className="keep-dark fixed inset-0 bg-canvas md:pt-16 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
-      <SEO title="Feed" description="Watch the latest gaming clips on FragBeats." url="/feed" />
+      <SEO title={onlyFollowing ? 'Following' : 'Feed'} description="Watch the latest gaming clips on FragBeats." url="/feed" />
       <Navbar bottomOnly />
 
       <div className="h-full lg:grid lg:grid-cols-[1fr_24rem]">
         <div className="relative h-full min-h-0">
-          <div onScroll={handleScroll} className="no-scrollbar h-full overflow-y-scroll snap-y snap-mandatory">
+          {!hasClips && <div className="h-full flex items-center justify-center">{message()}</div>}
+
+          <div onScroll={handleScroll} hidden={!hasClips} className="no-scrollbar h-full overflow-y-scroll snap-y snap-mandatory">
             {clips.map((clip, index) => {
               const creator = creators[clip.user_id]
               const near = Math.abs(index - currentIndex) <= 1
 
               return (
-                <div key={clip.id} className="relative h-full snap-start snap-always lg:py-5 flex justify-center">
+                <div key={clip.id} className="relative h-full snap-start snap-always lg:pt-18 lg:pb-5 flex justify-center">
                   <div
                     className="relative h-full w-full lg:w-[min(100%-9rem,56rem)] lg:rounded-xl overflow-hidden bg-black"
                     onClick={() => handleTap(clip)}
@@ -343,7 +398,7 @@ function Feed() {
                           </span>
                         )}
                       </p>
-                      {index === 0 && <p className="text-white/75 text-sm mt-1">Double tap to like, swipe up for more</p>}
+                      {index === 0 && <p className="text-white/75 text-sm mt-1">Double tap to like<span className="lg:hidden">, swipe up for more</span></p>}
                     </div>
                   </div>
 
@@ -389,21 +444,44 @@ function Feed() {
             })}
 
             <div className="h-full snap-start flex items-center justify-center">
-              <Empty icon={Check} title="You have seen every clip" text="Got a better one?">
-                <Link to="/upload" className="btn btn-primary">Upload a clip</Link>
-              </Empty>
+              {onlyFollowing ? (
+                <Empty icon={Check} title="You are up to date" text="You have seen the clips from everyone you follow.">
+                  <Link to="/feed" className="btn btn-primary">Latest clips</Link>
+                </Empty>
+              ) : (
+                <Empty icon={Check} title="You have seen every clip" text="Got a better one?">
+                  <Link to="/upload" className="btn btn-primary">Upload a clip</Link>
+                </Empty>
+              )}
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={toggleSound}
-            aria-label={soundOn ? 'Sound off' : 'Sound on'}
-            className="absolute top-3 right-3 lg:right-auto lg:left-4 lg:top-5 z-10 btn !bg-black/60 !border-white/25 text-white"
-          >
-            {soundOn ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
-            {!soundOn && 'Tap for sound'}
-          </button>
+          <div className="absolute top-0 inset-x-0 z-10 h-18 px-3 flex items-center justify-between pointer-events-none max-lg:bg-gradient-to-b from-black/70 to-transparent">
+            <nav aria-label="Feed" className="flex pointer-events-auto">
+              {[['latest', 'Latest', '/feed'], ['following', 'Following', '/feed?tab=following']].map(([key, label, to]) => (
+                <Link
+                  key={key}
+                  to={to}
+                  replace
+                  aria-current={tab === key ? 'page' : undefined}
+                  className="min-h-11 px-2.5 flex items-center font-semibold text-white/75 aria-[current]:text-white"
+                >
+                  <span className={`py-1 border-b-3 ${tab === key ? 'border-accent' : 'border-transparent'}`}>{label}</span>
+                </Link>
+              ))}
+            </nav>
+            {hasClips && (
+              <button
+                type="button"
+                onClick={toggleSound}
+                aria-label={soundOn ? 'Sound off' : 'Sound on'}
+                className="btn !px-3 !bg-black/60 !border-white/25 text-white pointer-events-auto"
+              >
+                {soundOn ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+                {!soundOn && <span className="max-[359px]:hidden whitespace-nowrap">Tap for sound</span>}
+              </button>
+            )}
+          </div>
         </div>
 
         <aside id="feed-comments" className="hidden lg:flex flex-col min-h-0 border-l border-line bg-card p-5">
@@ -414,7 +492,7 @@ function Feed() {
                 <Comments
                   key={currentClip.id}
                   clip={currentClip}
-                  from="/feed"
+                  from={address}
                   fill
                   onCount={(count) => setCommentCount(currentClip.id, count)}
                 />
@@ -430,7 +508,7 @@ function Feed() {
             <Comments
               key={currentClip.id}
               clip={currentClip}
-              from="/feed"
+              from={address}
               fill
               onCount={(count) => setCommentCount(currentClip.id, count)}
             />

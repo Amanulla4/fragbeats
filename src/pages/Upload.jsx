@@ -6,10 +6,11 @@ import Footer from '../components/Footer'
 import Navbar from '../components/Navbar'
 import SEO from '../components/SEO'
 import TrackRow from '../components/TrackRow'
+import Trimmer from '../components/Trimmer'
 import { useAuth } from '../context/AuthContext'
 import { useMusic } from '../context/MusicContext'
 import { useToast } from '../context/ToastContext'
-import { canShrink, shrinkVideo } from '../lib/compress'
+import { canShrink, secondsThatFit, shrinkVideo } from '../lib/compress'
 import { GAMES } from '../lib/games'
 import { removeFiles } from '../lib/profile'
 import { supabase } from '../lib/supabase'
@@ -19,9 +20,6 @@ import { readVideo } from '../lib/video'
 // The limit of the Supabase free plan.
 const MAX_FILE_SIZE_MB = 50
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
-// A longer video does not fit in that limit, even after making it smaller.
-const MAX_BIG_VIDEO_SECONDS = 140
-
 const inMB = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
 const STEPS = ['Video', 'Details', 'Beat']
@@ -32,13 +30,14 @@ function Upload() {
   const toast = useToast()
   const { pause } = useMusic()
   const fileInputRef = useRef(null)
+  const fileRef = useRef(null)
 
   const [step, setStep] = useState(1)
   const [dragging, setDragging] = useState(false)
   const [videoFile, setVideoFile] = useState(null)
-  const [thumbnail, setThumbnail] = useState(null)
-  const [duration, setDuration] = useState(null)
-  const [thumbnailPreview, setThumbnailPreview] = useState(null)
+  // What the browser could read from the file: { picture, duration, url }
+  const [info, setInfo] = useState(null)
+  const [range, setRange] = useState(null)
   const [selectedGame, setSelectedGame] = useState('')
   const [selectedTrack, setSelectedTrack] = useState(null)
   const [title, setTitle] = useState('')
@@ -48,13 +47,26 @@ function Upload() {
   const [error, setError] = useState('')
   const [fileTooLarge, setFileTooLarge] = useState(false)
 
-  // Making the video smaller starts right away and goes on while the player
-  // fills in the rest: { abort, result } where result is a promise of a file.
+  // Cutting and making smaller goes on while the player fills in the rest.
+  // result is a promise of { file, picture, duration } or { error }.
   const jobRef = useRef(null)
-  const [shrinking, setShrinking] = useState(null)
-  const [smallFile, setSmallFile] = useState(null)
+  const [progress, setProgress] = useState(null)
+  const [ready, setReady] = useState(null)
+
+  function dropJob() {
+    jobRef.current?.abort.abort()
+    jobRef.current = null
+    setProgress(null)
+    setReady(null)
+  }
 
   useEffect(() => () => jobRef.current?.abort.abort(), [])
+
+  const previewUrl = info?.url
+  useEffect(() => () => previewUrl && URL.revokeObjectURL(previewUrl), [previewUrl])
+
+  const tooBig = videoFile?.size > MAX_FILE_SIZE_BYTES
+  const maxSeconds = tooBig && info?.duration ? secondsThatFit(videoFile, info.duration, MAX_FILE_SIZE_BYTES) : Infinity
 
   async function handleFileSelect(file) {
     if (!file) return
@@ -67,72 +79,78 @@ function Upload() {
       return
     }
 
-    const tooBig = file.size > MAX_FILE_SIZE_BYTES
-    const refuse = (message) => {
+    dropJob()
+    setInfo(null)
+    setRange(null)
+
+    if (file.size > MAX_FILE_SIZE_BYTES && !canShrink()) {
       setVideoFile(null)
       setFileTooLarge(true)
-      setError(message)
-    }
-
-    jobRef.current?.abort.abort()
-    setShrinking(null)
-    setSmallFile(null)
-
-    if (tooBig && !canShrink()) {
-      refuse(`This file is ${inMB(file.size)}. The limit is ${MAX_FILE_SIZE_MB} MB.`)
+      setError(`This file is ${inMB(file.size)}. The limit is ${MAX_FILE_SIZE_MB} MB.`)
       return
     }
-
-    const abort = new AbortController()
-    const job = { abort, result: null }
-    jobRef.current = job
 
     setVideoFile(file)
-    setThumbnail(null)
-    setThumbnailPreview(null)
-    setDuration(null)
+    fileRef.current = file
 
-    const show = ({ picture, duration: seconds }) => {
-      if (seconds) setDuration(seconds)
-      if (picture) {
-        setThumbnail(picture)
-        setThumbnailPreview(URL.createObjectURL(picture))
+    const { picture, duration } = await readVideo(file)
+    if (fileRef.current !== file) return
+
+    setInfo({ picture, duration, url: picture && URL.createObjectURL(file) })
+    if (picture && duration >= 2 && canShrink()) {
+      const fits = file.size > MAX_FILE_SIZE_BYTES ? secondsThatFit(file, duration, MAX_FILE_SIZE_BYTES) : duration
+      setRange({ start: 0, end: Math.min(duration, fits) })
+    }
+  }
+
+  async function prepare(signal) {
+    const trim = range && (range.start > 0 || range.end < info.duration) ? range : null
+    const made = await shrinkVideo(videoFile, {
+      trim,
+      signal,
+      onProgress: (part) => !signal.aborted && setProgress(part),
+    })
+    if (trim && !made) {
+      return { error: 'This device could not cut the video. Cut it in CapCut or VN first, or upload all of it.' }
+    }
+
+    const file = made || videoFile
+    if (file.size > MAX_FILE_SIZE_BYTES) return { error: `This video is too big for the ${MAX_FILE_SIZE_MB} MB limit.` }
+
+    // Read the new file when it is a different piece, or when the browser
+    // could not show the original.
+    const { picture, duration } = made && (trim || !info.picture) ? await readVideo(made) : info
+    return { file, picture, duration }
+  }
+
+  function startJob() {
+    setError('')
+    setFileTooLarge(false)
+    setStep(2)
+    if (jobRef.current) return
+
+    const abort = new AbortController()
+    const job = { abort, result: prepare(abort.signal) }
+    jobRef.current = job
+    setProgress(0)
+
+    job.result.then((result) => {
+      if (jobRef.current !== job) return
+      setProgress(null)
+      if (result.error) {
+        jobRef.current = null
+        setSaving(false)
+        setStep(1)
+        setError(result.error)
+      } else {
+        setReady(result)
       }
-      return Boolean(picture)
-    }
+    })
+  }
 
-    setShrinking(0)
-    const reading = readVideo(file)
-    job.result = reading.then(({ duration: seconds }) =>
-      abort.signal.aborted || (tooBig && seconds > MAX_BIG_VIDEO_SECONDS)
-        ? null
-        : shrinkVideo(file, { signal: abort.signal, onProgress: (part) => jobRef.current === job && setShrinking(part) })
-    )
-
-    const info = await reading
-    if (jobRef.current !== job) return
-    const hasPicture = show(info)
-
-    const smaller = await job.result
-    if (jobRef.current !== job) return
-    setShrinking(null)
-    setSmallFile(smaller)
-
-    if ((smaller || file).size > MAX_FILE_SIZE_BYTES) {
-      setStep(1)
-      refuse(
-        info.duration > MAX_BIG_VIDEO_SECONDS
-          ? `This video is too long: ${formatDuration(info.duration)}.`
-          : `This video is still too big for the ${MAX_FILE_SIZE_MB} MB limit.`
-      )
-      return
-    }
-
-    // The browser could not show the original, but it can show the new file.
-    if (!hasPicture && smaller) {
-      const again = await readVideo(smaller)
-      if (jobRef.current === job) show(again)
-    }
+  function changeRange(next) {
+    dropJob()
+    setRange(next)
   }
 
   function handleDrop(e) {
@@ -147,29 +165,30 @@ function Upload() {
   }
 
   async function handleSubmit() {
-    if (!videoFile) { setError('No video file selected.'); return }
-    if (!videoFile.type.startsWith('video/')) { setError('Invalid file type.'); return }
+    if (!jobRef.current) return
 
     pause()
     setSaving(true)
     setError('')
     setFileTooLarge(false)
     setUploadProgress(5)
-    setUploadStage('Making the video smaller…')
+    setUploadStage('Getting the video ready…')
 
     try {
-      const file = (await jobRef.current?.result) || videoFile
+      const { file, picture, duration, error: failed } = await jobRef.current.result
+      if (failed) return // startJob shows it and goes back to step 1
+
       const fileExt = file.name.match(/\.([a-z0-9]{2,5})$/i)?.[1].toLowerCase() || 'mp4'
       const baseName = `${user.id}_${Date.now()}`
 
       let thumbnailUrl = null
-      if (thumbnail) {
+      if (picture) {
         setUploadProgress(15)
         setUploadStage('Uploading the picture…')
 
         const { error: thumbError } = await supabase.storage
           .from('clips')
-          .upload(`${baseName}_thumb.jpg`, thumbnail, {
+          .upload(`${baseName}_thumb.jpg`, picture, {
             contentType: 'image/jpeg',
             cacheControl: '3600',
             upsert: false,
@@ -221,7 +240,7 @@ function Upload() {
         title: title.trim() || 'Untitled clip',
         game: selectedGame,
         music: selectedTrack || null,
-        duration,
+        duration: duration && Math.round(duration),
         video_url: videoUrl,
         thumbnail_url: thumbnailUrl,
         user_id: user.id,
@@ -247,8 +266,13 @@ function Upload() {
     }
   }
 
-  const size = videoFile && (smallFile ? `${inMB(smallFile.size)}, was ${inMB(videoFile.size)}` : inMB(videoFile.size))
-  const mustWait = shrinking !== null && videoFile?.size > MAX_FILE_SIZE_BYTES
+  const videoStatus = !videoFile || saving ? null : (
+    <p className="text-muted text-sm mb-5" role="status">
+      {ready
+        ? `Video ready: ${ready.duration ? `${formatDuration(ready.duration)}, ` : ''}${inMB(ready.file.size)}${ready.file === videoFile ? '' : `, was ${inMB(videoFile.size)}`}`
+        : `Getting the video ready: ${progress ?? 0}%. You can go on while this runs.`}
+    </p>
+  )
 
   return (
     <div className="min-h-screen">
@@ -291,52 +315,56 @@ function Upload() {
               onChange={handleFileInput}
               className="hidden"
             />
-            <button
-              type="button"
-              onDragOver={(event) => { event.preventDefault(); setDragging(true) }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className={`w-full rounded-xl border-2 border-dashed overflow-hidden ${dragging ? 'border-accent bg-card' : 'border-line hover:border-accent'}`}
-            >
-              {videoFile ? (
-                <>
-                  {thumbnailPreview ? (
-                    <img src={thumbnailPreview} alt="Picture of your clip" className="w-full aspect-video object-contain bg-black" />
-                  ) : (
-                    <span className="flex items-center justify-center aspect-video bg-raised text-muted">
-                      <Film className="w-10 h-10" />
+            {videoFile ? (
+              <>
+                {!info ? (
+                  <div className="aspect-video rounded-xl bg-raised flex items-center justify-center text-muted" role="status">
+                    Opening the video…
+                  </div>
+                ) : range ? (
+                  <Trimmer src={info.url} duration={info.duration} range={range} max={maxSeconds} onChange={changeRange} />
+                ) : info.url ? (
+                  <video src={info.url} controls playsInline className="w-full aspect-video rounded-xl bg-black" />
+                ) : (
+                  <div className="aspect-video rounded-xl bg-raised flex flex-col items-center justify-center gap-3 px-6 text-center text-muted">
+                    <Film className="w-10 h-10" />
+                    This browser cannot preview the video. You can still upload it.
+                  </div>
+                )}
+                {tooBig && range && info.duration > maxSeconds && (
+                  <p className="text-muted text-sm mt-3">This is a long video. Choose the best part, up to {formatDuration(maxSeconds)}.</p>
+                )}
+                <div className="flex items-center gap-3 mt-4">
+                  <Film className="w-5 h-5 text-muted flex-shrink-0" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-semibold truncate">{videoFile.name}</span>
+                    <span className="block text-muted text-sm">
+                      {info?.duration ? `${formatDuration(info.duration)}, ` : ''}{inMB(videoFile.size)}
                     </span>
-                  )}
-                  <span className="flex items-center gap-3 px-4 py-3 text-left">
-                    <Check className="w-5 h-5 text-good flex-shrink-0" />
-                    <span className="flex-1 min-w-0">
-                      <span className="block font-semibold truncate">{videoFile.name}</span>
-                      <span className="block text-muted text-sm">
-                        {duration ? `${formatDuration(duration)}, ` : ''}{size}
-                      </span>
-                    </span>
-                    <span className="text-accent font-medium">Change</span>
                   </span>
-                </>
-              ) : (
+                  <button type="button" onClick={() => fileInputRef.current?.click()} className="btn">Change</button>
+                </div>
+              </>
+            ) : (
+              <button
+                type="button"
+                onDragOver={(event) => { event.preventDefault(); setDragging(true) }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                className={`w-full rounded-xl border-2 border-dashed ${dragging ? 'border-accent bg-card' : 'border-line hover:border-accent'}`}
+              >
                 <span className="flex flex-col items-center py-14 px-4">
                   <UploadCloud className="w-10 h-10 text-accent mb-4" strokeWidth={1.5} />
                   <span className="text-lg font-semibold">Choose a video</span>
                   <span className="text-muted mt-1">
                     <span className="hidden md:inline">Or drop it here. </span>
-                    MP4 or MOV, up to 2 minutes. Under a minute works best.
+                    MP4 or MOV. {canShrink() ? 'You can cut out the best part next.' : `Up to ${MAX_FILE_SIZE_MB} MB.`}
                   </span>
                 </span>
-              )}
-            </button>
-            {shrinking !== null && (
-              <p className="text-muted text-sm mt-3" role="status">
-                Making the video smaller: {shrinking}%.{' '}
-                {mustWait ? 'Keep this page open.' : 'You can go on while this runs.'}
-              </p>
+              </button>
             )}
-            <button type="button" onClick={() => setStep(2)} disabled={!videoFile || fileTooLarge || mustWait} className="btn btn-primary w-full mt-6">
+            <button type="button" onClick={startJob} disabled={!info} className="btn btn-primary w-full mt-6">
               Next: details
             </button>
           </>
@@ -344,6 +372,7 @@ function Upload() {
 
         {step === 2 && (
           <form onSubmit={(event) => { event.preventDefault(); if (title.trim() && selectedGame) setStep(3) }}>
+            {videoStatus}
             <label className="label" htmlFor="title">Title</label>
             <input
               id="title"
@@ -381,6 +410,7 @@ function Upload() {
 
         {step === 3 && (
           <>
+            {videoStatus}
             <p className="text-muted mb-2">Choose a beat to play with your clip, or upload without one.</p>
             <div className="divide-y divide-line">
               {TRACKS.map((track) => {
@@ -406,10 +436,10 @@ function Upload() {
               <div className="mt-6" role="status">
                 <div className="flex justify-between text-sm text-muted mb-1.5">
                   <span>{uploadStage}</span>
-                  <span className="tabular-nums">{shrinking ?? uploadProgress}%</span>
+                  <span className="tabular-nums">{progress ?? uploadProgress}%</span>
                 </div>
                 <div className="h-2 rounded-full bg-raised overflow-hidden">
-                  <div className="h-full bg-accent transition-[width] duration-500" style={{ width: `${shrinking ?? uploadProgress}%` }} />
+                  <div className="h-full bg-accent transition-[width] duration-500" style={{ width: `${progress ?? uploadProgress}%` }} />
                 </div>
               </div>
             )}

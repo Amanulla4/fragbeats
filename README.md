@@ -17,8 +17,8 @@ No noise. No dancing. Just frags and vibes.
 ## ✨ Features
 
 - 🔐 **Accounts** — email login with a unique username, onboarding, account deletion
-- 📤 **Upload** — videos are made smaller on the player's device (720p, `src/lib/compress.js`), automatic thumbnail, game, title and beat
-- ▶ **Feed** — full-screen vertical feed, tap to pause, double tap to like
+- 📤 **Upload** — trim the clip; videos are made smaller on the player's device (720p, `src/lib/compress.js`), automatic thumbnail, game, title and beat
+- ▶ **Feed** — full-screen vertical feed with Latest and Following tabs, tap to pause, double tap to like
 - 🎵 **Music** — 8 original loops (`public/audio`) that play with the clip and in the mini player
 - 🎬 **Explore, Collections, Search** — filters, shelves by game, clips and creators
 - ❤️ **Likes, comments with replies, saves, follows, reports**

@@ -11,9 +11,18 @@ export const canShrink = () => 'VideoEncoder' in window && 'VideoDecoder' in win
 
 const even = (value) => Math.round(value / 2) * 2
 
+// The bitrate for the new file. Never much more than the original has.
+const targetBitrate = (sourceBitrate) => Math.round(Math.min(BITRATE, sourceBitrate * 1.2))
+
+// How many seconds of this video fit in a file of maxBytes. Leaves some room,
+// because phones do not hit the bitrate exactly.
+export const secondsThatFit = (file, duration, maxBytes) =>
+  Math.floor((maxBytes * 8 * 0.9) / (targetBitrate((file.size * 8) / duration) + 128_000))
+
 // Returns a smaller file, or null when the original is the better choice or
-// this device cannot do it.
-export async function shrinkVideo(file, { onProgress, signal }) {
+// this device cannot do it. With trim ({ start, end } in seconds) null only
+// means that it failed.
+export async function shrinkVideo(file, { trim, onProgress, signal }) {
   if (!canShrink()) return null
 
   let conversion
@@ -39,7 +48,7 @@ export async function shrinkVideo(file, { onProgress, signal }) {
     ])
     const scale = Math.min(1, SHORT_SIDE / Math.min(width, height))
     const sourceBitrate = (file.size * 8) / seconds
-    if (codec === 'avc' && scale === 1 && sourceBitrate < BITRATE * 1.3) return null
+    if (!trim && codec === 'avc' && scale === 1 && sourceBitrate < BITRATE * 1.3) return null
 
     const output = new Output({
       // The index goes first, so a clip starts before it is fully loaded.
@@ -52,12 +61,13 @@ export async function shrinkVideo(file, { onProgress, signal }) {
       tracks: 'primary',
       tags: {},
       showWarnings: false,
+      ...(trim ? { trim } : {}),
       video: {
         codec: 'avc',
         width: even(width * scale),
         height: even(height * scale),
         fit: 'contain',
-        quality: new Quality({ bitrate: Math.round(Math.min(BITRATE, sourceBitrate)) }),
+        quality: new Quality({ bitrate: targetBitrate(sourceBitrate) }),
         keyFrameInterval: 2,
         allowTransformationMetadata: false,
         ...(stats.averagePacketRate > FRAME_RATE + 2 ? { frameRate: FRAME_RATE } : {}),
@@ -86,7 +96,7 @@ export async function shrinkVideo(file, { onProgress, signal }) {
 
     const { buffer } = output.target
     if (signal.aborted || !buffer?.byteLength) return null
-    if (codec === 'avc' && buffer.byteLength > file.size * 0.9) return null
+    if (!trim && codec === 'avc' && buffer.byteLength > file.size * 0.9) return null
 
     const name = file.name.replace(/\.[a-z0-9]{2,5}$/i, '')
     return new File([buffer], `${name}.mp4`, { type: 'video/mp4' })

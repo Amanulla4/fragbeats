@@ -1,5 +1,5 @@
-// Picks a picture from the video, skipping black frames, and reads its length:
-// { picture, duration }. Either can be null.
+// Picks a picture from the video, skipping black frames, and reads its length
+// in seconds: { picture, duration }. Either can be null.
 export function readVideo(file) {
   return new Promise((resolve) => {
     const video = document.createElement('video')
@@ -13,7 +13,7 @@ export function readVideo(file) {
       if (done) return
       done = true
       clearTimeout(timer)
-      const duration = Number.isFinite(video.duration) ? Math.round(video.duration) : null
+      const duration = Number.isFinite(video.duration) ? video.duration : null
       URL.revokeObjectURL(url)
       resolve({ picture: blob, duration })
     }
@@ -28,9 +28,14 @@ export function readVideo(file) {
     video.preload = 'auto'
     video.onerror = () => finish(null)
     video.onloadeddata = () => {
-      const scale = Math.min(1, 720 / (video.videoWidth || 720))
-      canvas.width = Math.round((video.videoWidth || 720) * scale)
-      canvas.height = Math.round((video.videoHeight || 405) * scale)
+      // It can play the sound, but not show the picture.
+      if (!video.videoWidth) {
+        finish(null)
+        return
+      }
+      const scale = Math.min(1, 720 / video.videoWidth)
+      canvas.width = Math.round(video.videoWidth * scale)
+      canvas.height = Math.round(video.videoHeight * scale)
       next()
     }
     video.onseeked = () => {
@@ -41,6 +46,44 @@ export function readVideo(file) {
     }
     video.src = url
   })
+}
+
+// Draws frames from the whole video side by side on the canvas.
+// Returns a function that stops it.
+export function drawFrames(src, duration, canvas) {
+  const video = document.createElement('video')
+  const context = canvas.getContext('2d')
+  const total = 8
+  const width = canvas.width / total
+  let index = 0
+
+  const next = () => {
+    video.currentTime = (duration * (index + 0.5)) / total
+  }
+  video.muted = true
+  video.playsInline = true
+  video.preload = 'auto'
+  video.onloadeddata = next
+  video.onseeked = () => {
+    const scale = Math.max(width / video.videoWidth, canvas.height / video.videoHeight)
+    const cropWidth = width / scale
+    const cropHeight = canvas.height / scale
+    context.drawImage(
+      video,
+      (video.videoWidth - cropWidth) / 2, (video.videoHeight - cropHeight) / 2, cropWidth, cropHeight,
+      index * width, 0, width, canvas.height
+    )
+    index += 1
+    if (index < total) next()
+  }
+  video.src = src
+
+  return () => {
+    video.onloadeddata = null
+    video.onseeked = null
+    video.removeAttribute('src')
+    video.load()
+  }
 }
 
 function brightness(context, canvas) {

@@ -9,7 +9,7 @@ const POSTS = [
     title: 'FragBeats is live',
     excerpt: 'Gaming clips and beats now have one home. Here is what you can do today.',
     body: [
-      'FragBeats is a place for short gaming clips. Upload a clip of up to 2 minutes, choose the game, and pick one of our original beats to play with it.',
+      'FragBeats is a place for short gaming clips. Upload a video, cut out the best part, choose the game, and pick one of our original beats to play with it.',
       'People can like, comment on, save and share your clip, and follow you for the next one. Your Analytics page shows how each clip is doing.',
       'You can also install FragBeats on your phone: open the browser menu and choose “Add to Home screen”.',
     ],
@@ -29,7 +29,7 @@ const POSTS = [
     title: 'Five ways to make a better clip',
     excerpt: 'Small edits that make people watch to the end.',
     body: [
-      '1. Start close to the action. Cut the running and looting before the fight.',
+      '1. Start close to the action. When you upload, move the start past the running and looting before the fight.',
       '2. Keep it short. 15 to 45 seconds is enough for one good moment.',
       '3. Write a title that says what happens: “1v4 with 10 HP” beats “Nice clip”.',
       '4. Export in 720p or 1080p as MP4, so it uploads fast on mobile data. FragBeats makes big videos smaller for you.',

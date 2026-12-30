@@ -1,319 +1,210 @@
-import { useState, useEffect } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
-import { useTheme } from '../context/ThemeContext'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import {
+  BarChart3, Bell, Compass, FolderOpen, LogIn, LogOut, Menu, Moon, Music, Play, Plus, Search,
+  Settings, Sun, Trophy, User,
+} from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationContext'
+import { useTheme } from '../context/ThemeContext'
+import Avatar from './Avatar'
+import Logo from './Logo'
+import Verified from './Verified'
 
-const BOTTOM_NAV = [
-  { icon: '🎮', label: 'Explore', path: '/explore' },
-  { icon: '▶️', label: 'Feed', path: '/feed' },
-  { icon: '➕', label: 'Upload', path: '/upload' },
-  { icon: '🔔', label: 'Activity', path: '/notifications' },
-  { icon: '👤', label: 'Profile', path: '/profile' },
+const BOTTOM = [
+  { icon: Compass, label: 'Explore', path: '/explore' },
+  { icon: Play, label: 'Feed', path: '/feed' },
+  { icon: Plus, label: 'Upload', path: '/upload' },
+  { icon: Bell, label: 'Activity', path: '/notifications' },
+  { icon: User, label: 'Profile', path: '/profile' },
 ]
 
 const LINKS = [
-  { label: 'Explore', path: '/explore' },
-  { label: 'Feed', path: '/feed' },
-  { label: 'Collections', path: '/collections' },
-  { label: 'Music', path: '/music' },
-  { label: 'Leaderboard', path: '/leaderboard' },
+  { icon: Compass, label: 'Explore', path: '/explore' },
+  { icon: Play, label: 'Feed', path: '/feed' },
+  { icon: FolderOpen, label: 'Games', path: '/collections' },
+  { icon: Music, label: 'Music', path: '/music' },
+  { icon: Trophy, label: 'Leaderboard', path: '/leaderboard' },
 ]
 
-const ICONS = [
-  { icon: '🔍', label: 'Search', path: '/search' },
-  { icon: '➕', label: 'Upload', path: '/upload' },
-  { icon: '🔔', label: 'Activity', path: '/notifications', private: true },
-  { icon: '📊', label: 'Analytics', path: '/analytics', private: true },
-  { icon: '⚙️', label: 'Settings', path: '/settings', private: true },
+const ACCOUNT = [
+  { icon: User, label: 'Profile', path: '/profile' },
+  { icon: BarChart3, label: 'Analytics', path: '/analytics' },
+  { icon: Settings, label: 'Settings', path: '/settings' },
 ]
 
-function Badge({ count, className }) {
+function Badge({ count }) {
   if (!count) return null
   return (
-    <span className={`absolute min-w-[16px] h-4 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center px-1 leading-none ${className}`}>
+    <span className="absolute -top-1 -right-1.5 min-w-4.5 h-4.5 px-1 rounded-full bg-[#c21f3f] text-white text-[11px] font-semibold flex items-center justify-center">
       {count > 99 ? '99+' : count}
     </span>
   )
 }
 
-function Navbar() {
-  const [scrolled, setScrolled] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-
+// bottomOnly: on phones the feed has the bottom bar and no top bar.
+function Navbar({ bottomOnly = false }) {
+  const [open, setOpen] = useState(false)
+  const menuRef = useRef(null)
   const navigate = useNavigate()
-  const location = useLocation()
+  const { pathname } = useLocation()
   const { isDark, toggleTheme } = useTheme()
   const { user, profile, signOut } = useAuth()
   const { unreadCount } = useNotifications()
-  const username = profile?.username || user?.email?.split('@')[0] || 'gamer'
-  const verified = profile?.verified
-  const icons = ICONS.filter((item) => user || !item.private)
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 40)
-
-    handleScroll()
-    window.addEventListener('scroll', handleScroll)
-
-    return () => window.removeEventListener('scroll', handleScroll)
-  }, [])
-
-  function go(path) {
-    setMenuOpen(false)
-    navigate(path)
-  }
+    if (!open) return undefined
+    const onPointer = (event) => !menuRef.current?.contains(event.target) && setOpen(false)
+    const onKey = (event) => event.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
 
   async function handleSignOut() {
-    setMenuOpen(false)
+    setOpen(false)
     navigate('/')
     await signOut()
   }
 
+  const item = 'w-full flex items-center gap-3 px-4 min-h-11 text-left hover:bg-raised'
+  const menuLink = ({ icon: Icon, label, path }) => (
+    <Link
+      key={path}
+      to={path}
+      onClick={() => setOpen(false)}
+      aria-current={pathname === path ? 'page' : undefined}
+      className={`${item} aria-[current]:text-accent`}
+    >
+      <Icon className="w-5 h-5" aria-hidden="true" /> {label}
+    </Link>
+  )
+
   return (
     <>
-      <nav
-        className={`fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-5 md:px-8 py-4 transition-all duration-300 ${
-          scrolled || menuOpen ? 'border-b border-cyan-500/10' : ''
-        }`}
-        style={{ background: scrolled || menuOpen ? 'var(--bg)' : 'transparent' }}
+      <header
+        className={`fixed top-0 inset-x-0 z-50 h-16 border-b border-line bg-canvas text-ink ${bottomOnly ? 'hidden md:block' : ''}`}
       >
-        <button
-          type="button"
-          onClick={() => go('/')}
-          className="font-black text-xl tracking-widest bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent cursor-pointer"
-          style={{ fontFamily: 'monospace' }}
-          aria-label="Go to home"
-        >
-          FRAGBEATS
-        </button>
+        <div className="h-full max-w-7xl mx-auto px-4 md:px-8 flex items-center gap-1 md:gap-2">
+          <Link to="/" aria-label="FragBeats home" className="mr-4 lg:mr-8">
+            <Logo />
+          </Link>
 
-        <ul className="hidden xl:flex gap-7 list-none">
-          {LINKS.map((link) => (
-            <li key={link.path}>
-              <button
-                type="button"
-                onClick={() => go(link.path)}
-                className={`text-sm tracking-widest uppercase transition-colors duration-200 ${
-                  location.pathname === link.path ? 'text-cyan-400' : 'text-slate-400 hover:text-cyan-400'
-                }`}
+          <nav className="hidden lg:flex items-center gap-1" aria-label="Main">
+            {LINKS.map((link) => (
+              <Link
+                key={link.path}
+                to={link.path}
+                aria-current={pathname === link.path ? 'page' : undefined}
+                className="px-3 py-2 rounded-lg font-medium text-muted hover:text-ink aria-[current]:text-ink"
               >
                 {link.label}
-              </button>
-            </li>
-          ))}
-        </ul>
+              </Link>
+            ))}
+          </nav>
 
-        <div className="hidden xl:flex gap-2 items-center">
-          {icons.map((item) => (
-            <button
-              key={item.path}
-              type="button"
-              onClick={() => go(item.path)}
-              className={`relative w-10 h-10 rounded-full flex items-center justify-center text-base hover:bg-cyan-500/10 ${
-                location.pathname === item.path ? 'bg-cyan-500/10' : ''
-              }`}
-              aria-label={item.label}
-              title={item.label}
-            >
-              {item.icon}
-              {item.path === '/notifications' && <Badge count={unreadCount} className="top-0 right-0" />}
-            </button>
-          ))}
+          <div className="ml-auto flex items-center gap-1">
+            <Link to="/search" className="icon-btn" aria-label="Search">
+              <Search className="w-5 h-5" />
+            </Link>
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="w-10 h-10 rounded-full border border-cyan-500/20 flex items-center justify-center text-lg hover:border-cyan-400 transition-all duration-200"
-            aria-label="Toggle theme"
-          >
-            {isDark ? '☀️' : '🌙'}
-          </button>
-
-          {user ? (
-            <>
-              <button
-                type="button"
-                onClick={() => go('/profile')}
-                className="text-cyan-400 text-xs tracking-widest flex items-center gap-1 font-bold px-2 py-2 max-w-40"
-                style={{ fontFamily: 'monospace' }}
-              >
-                <span className="truncate">@{username}</span>
-                {verified && (
-                  <span title="Verified Creator" className="text-sm">
-                    ✅
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="border border-red-500/30 text-red-400 px-5 py-2 rounded text-sm tracking-widest hover:border-red-400 hover:text-red-300 transition-all duration-200 bg-transparent"
-              >
-                Logout
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => go('/auth')}
-                className="border border-cyan-500/20 text-slate-400 px-5 py-2 rounded text-sm tracking-widest hover:border-cyan-400 hover:text-cyan-400 transition-all duration-200 bg-transparent"
-              >
-                Log In
-              </button>
-
-              <button
-                type="button"
-                onClick={() => go('/auth')}
-                className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-5 py-2 rounded text-xs font-black tracking-widest hover:brightness-110 transition-all duration-200"
-                style={{ fontFamily: 'monospace' }}
-              >
-                JOIN FREE
-              </button>
-            </>
-          )}
-        </div>
-
-        <div className="flex xl:hidden gap-3 items-center">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="w-11 h-11 rounded-full border border-cyan-500/20 flex items-center justify-center text-base hover:border-cyan-400 transition-all duration-200"
-            aria-label="Toggle theme"
-          >
-            {isDark ? '☀️' : '🌙'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMenuOpen((prev) => !prev)}
-            className="w-11 h-11 rounded border border-cyan-500/20 flex flex-col items-center justify-center gap-1.5 hover:border-cyan-400 transition-all duration-200"
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-          >
-            <span className={`block w-4 h-0.5 bg-cyan-400 transition-all duration-300 ${menuOpen ? 'rotate-45 translate-y-2' : ''}`} />
-            <span className={`block w-4 h-0.5 bg-cyan-400 transition-all duration-300 ${menuOpen ? 'opacity-0' : ''}`} />
-            <span className={`block w-4 h-0.5 bg-cyan-400 transition-all duration-300 ${menuOpen ? '-rotate-45 -translate-y-2' : ''}`} />
-          </button>
-        </div>
-      </nav>
-
-      {menuOpen && (
-        <div
-          className="fixed top-[76px] left-0 right-0 z-40 border-b border-cyan-500/10 backdrop-blur-lg px-8 py-4 flex flex-col gap-1 xl:hidden max-h-[calc(100dvh-140px)] overflow-y-auto"
-          style={{ background: 'var(--bg)' }}
-        >
-          {user && (
-            <div
-              className="flex items-center gap-1 text-cyan-400 text-xs tracking-widest font-bold pb-2 border-b border-cyan-500/10"
-              style={{ fontFamily: 'monospace' }}
-            >
-              @{username}
-              {verified && <span>✅</span>}
-            </div>
-          )}
-
-          {[...LINKS, ...icons, { label: 'Profile', path: '/profile' }].map((link) => (
-            <button
-              key={link.path}
-              type="button"
-              onClick={() => go(link.path)}
-              className={`text-sm tracking-widest uppercase py-3 text-left flex items-center gap-3 ${
-                location.pathname === link.path ? 'text-cyan-400 font-bold' : 'text-slate-400 hover:text-cyan-400'
-              }`}
-            >
-              {link.label}
-              {link.path === '/notifications' && unreadCount > 0 && (
-                <span className="relative w-5 h-4">
-                  <Badge count={unreadCount} className="inset-0" />
+            {user && (
+              <Link to="/notifications" className="icon-btn hidden md:inline-flex" aria-label="Activity">
+                <span className="relative">
+                  <Bell className="w-5 h-5" />
+                  <Badge count={unreadCount} />
                 </span>
-              )}
-            </button>
-          ))}
+              </Link>
+            )}
 
-          {user ? (
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="border border-red-500/30 text-red-400 px-5 py-3 rounded text-sm tracking-widest hover:border-red-400 transition-all duration-200 bg-transparent text-left"
-            >
-              Logout
-            </button>
-          ) : (
-            <>
+            {user ? (
+              <Link to="/upload" className="btn btn-primary hidden md:inline-flex mx-1">
+                <Plus className="w-4.5 h-4.5" /> Upload
+              </Link>
+            ) : (
+              <>
+                <Link to="/auth" className="btn hidden md:inline-flex mx-1">
+                  Log in
+                </Link>
+                <Link to="/auth" state={{ signup: true }} className="btn btn-primary hidden md:inline-flex mr-1">
+                  Sign up
+                </Link>
+              </>
+            )}
+
+            <div className="relative" ref={menuRef}>
               <button
                 type="button"
-                onClick={() => go('/auth')}
-                className="border border-cyan-500/20 text-slate-400 px-5 py-3 rounded text-sm tracking-widest hover:border-cyan-400 hover:text-cyan-400 transition-all duration-200 bg-transparent text-left"
+                onClick={() => setOpen((value) => !value)}
+                aria-label="Menu"
+                aria-expanded={open}
+                className="icon-btn"
               >
-                Log In
-              </button>
-
-              <button
-                type="button"
-                onClick={() => go('/auth')}
-                className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-5 py-3 rounded text-xs font-black tracking-widest hover:brightness-110 transition-all duration-200"
-                style={{ fontFamily: 'monospace' }}
-              >
-                JOIN FREE
-              </button>
-            </>
-          )}
-        </div>
-      )}
-
-      <div
-        className="keep-dark fixed bottom-0 left-0 right-0 z-50 md:hidden border-t border-cyan-500/10 backdrop-blur-lg"
-        style={{
-          background: 'rgba(4, 8, 16, 0.95)',
-          paddingBottom: 'env(safe-area-inset-bottom)',
-        }}
-      >
-        <div className="flex items-center justify-around px-2 py-2">
-          {BOTTOM_NAV.map((item) => {
-            const isActive = location.pathname === item.path
-            const isUpload = item.path === '/upload'
-            const isNotifications = item.path === '/notifications'
-
-            return (
-              <button
-                key={item.path}
-                type="button"
-                onClick={() => go(item.path)}
-                className="flex flex-col items-center gap-1 flex-1 py-1 transition-all duration-200 relative"
-                aria-label={item.label}
-              >
-                {isUpload ? (
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-r from-cyan-400 to-purple-500 flex items-center justify-center text-xl text-black shadow-lg shadow-cyan-500/30 -translate-y-2">
-                    ➕
-                  </div>
+                {user ? (
+                  <Avatar url={profile?.avatar_url} name={profile?.username} className="w-8 h-8 text-sm" />
                 ) : (
-                  <>
-                    <div className="relative">
-                      <span className={`text-2xl transition-all duration-200 ${isActive ? 'scale-110' : 'opacity-60'}`}>
-                        {item.icon}
-                      </span>
-
-                      {isNotifications && <Badge count={unreadCount} className="-top-1 -right-2" />}
-                    </div>
-
-                    <span
-                      className={`text-xs transition-all duration-200 ${
-                        isActive ? 'text-cyan-400 font-bold' : 'text-slate-400'
-                      }`}
-                      style={{ fontFamily: 'monospace', fontSize: '11px' }}
-                    >
-                      {item.label}
-                    </span>
-
-                                      </>
+                  <Menu className="w-5 h-5" />
                 )}
               </button>
+
+              {open && (
+                <div className="absolute right-0 top-12 w-60 py-2 rounded-xl border border-line bg-card shadow-xl max-h-[75dvh] overflow-y-auto">
+                  {user && (
+                    <div className="px-4 pb-2 mb-2 border-b border-line font-semibold truncate">
+                      @{profile?.username || 'player'} {profile?.verified && <Verified />}
+                    </div>
+                  )}
+                  <div className="lg:hidden pb-2 mb-2 border-b border-line">{LINKS.map(menuLink)}</div>
+                  {user && ACCOUNT.map(menuLink)}
+                  <button type="button" onClick={toggleTheme} className={item}>
+                    {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+                    {isDark ? 'Light theme' : 'Dark theme'}
+                  </button>
+                  {user ? (
+                    <button type="button" onClick={handleSignOut} className={item}>
+                      <LogOut className="w-5 h-5" /> Log out
+                    </button>
+                  ) : (
+                    menuLink({ icon: LogIn, label: 'Log in or sign up', path: '/auth' })
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <nav
+        aria-label="Bottom"
+        className="keep-dark fixed bottom-0 inset-x-0 z-50 md:hidden border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="h-16 grid grid-cols-5">
+          {BOTTOM.map(({ icon: Icon, label, path }) => {
+            const active = pathname === path
+            const upload = path === '/upload'
+            return (
+              <Link
+                key={path}
+                to={path}
+                aria-label={label}
+                aria-current={active ? 'page' : undefined}
+                className={`flex flex-col items-center justify-center gap-1 text-xs font-medium ${active ? 'text-ink' : 'text-muted'}`}
+              >
+                <span
+                  className={`relative flex items-center justify-center ${upload ? 'w-12 h-9 rounded-lg bg-accent text-on-accent' : ''}`}
+                >
+                  <Icon className="w-6 h-6" fill={active && !upload ? 'currentColor' : 'none'} fillOpacity={0.25} />
+                  {path === '/notifications' && <Badge count={unreadCount} />}
+                </span>
+                {!upload && label}
+              </Link>
             )
           })}
         </div>
-      </div>
+      </nav>
     </>
   )
 }

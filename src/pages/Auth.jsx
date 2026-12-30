@@ -1,12 +1,15 @@
+// src/pages/Auth.jsx
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import Logo from '../components/Logo'
+import SEO from '../components/SEO'
 import { useAuth } from '../context/AuthContext'
 import { USERNAME_HELP, cleanUsername, isUsernameTaken, isValidUsername } from '../lib/profile'
-import SEO from '../components/SEO'
+import { supabase } from '../lib/supabase'
 
 function Auth() {
-  const [isLogin, setIsLogin] = useState(true)
+  const { state } = useLocation()
+  const [isLogin, setIsLogin] = useState(!state?.signup)
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -15,7 +18,7 @@ function Auth() {
   const [success, setSuccess] = useState('')
   const navigate = useNavigate()
   const { user, refreshProfile } = useAuth()
-  const from = useLocation().state?.from || '/explore'
+  const from = state?.from || '/explore'
 
   if (user && !loading) return <Navigate to={from} replace />
 
@@ -65,139 +68,89 @@ function Auth() {
     }
   }
 
+  function switchTo(login) {
+    setIsLogin(login)
+    setError('')
+    setSuccess('')
+  }
+
   return (
-    <div className="min-h-screen bg-[#040810] flex items-center justify-center px-4 relative overflow-hidden">
+    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-10">
       <SEO title={isLogin ? 'Log in' : 'Sign up'} url="/auth" />
 
-      {/* Background Gradients */}
-      <div className="absolute inset-0 pointer-events-none">
-        <div className="absolute top-1/2 left-1/4 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl -translate-y-1/2" />
-        <div className="absolute top-1/3 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl" />
-      </div>
+      <Link to="/" className="mb-8" aria-label="FragBeats home">
+        <Logo className="text-2xl" />
+      </Link>
 
-      {/* Grid Overlay */}
-      <div className="absolute inset-0 opacity-30" style={{
-        backgroundImage: 'linear-gradient(rgba(0,245,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,245,255,0.03) 1px, transparent 1px)',
-        backgroundSize: '60px 60px'
-      }} />
+      <div className="w-full max-w-md bg-card border border-line rounded-xl p-6 md:p-8">
+        <h1 className="text-3xl mb-5">{isLogin ? 'Log in' : 'Create your account'}</h1>
 
-      {/* Card */}
-      <div className="relative z-10 w-full max-w-md bg-[#0b1425] border border-cyan-500/20 rounded-xl p-8">
+        {success && <p className="text-good mb-4" role="status">{success}</p>}
 
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <Link to="/" className="block font-black text-2xl tracking-widest bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent mb-2" style={{ fontFamily: 'monospace' }}>
-            FRAGBEATS
-          </Link>
-          <p className="text-slate-400 text-sm">
-            {isLogin ? 'Welcome back, gamer 🎮' : 'Join the community 🔥'}
-          </p>
-        </div>
-
-        {/* Toggle */}
-        <div className="flex bg-[#040810] rounded-lg p-1 mb-8">
-          <button
-            onClick={() => { setIsLogin(true); setError(''); setSuccess('') }}
-            className={`flex-1 py-2 rounded-md text-sm font-bold tracking-widest transition-all duration-300 ${isLogin ? 'bg-gradient-to-r from-cyan-400 to-purple-500 text-black' : 'text-slate-400 hover:text-white'}`}
-            style={{ fontFamily: 'monospace' }}
-          >
-            LOGIN
-          </button>
-          <button
-            onClick={() => { setIsLogin(false); setError(''); setSuccess('') }}
-            className={`flex-1 py-2 rounded-md text-sm font-bold tracking-widest transition-all duration-300 ${!isLogin ? 'bg-gradient-to-r from-cyan-400 to-purple-500 text-black' : 'text-slate-400 hover:text-white'}`}
-            style={{ fontFamily: 'monospace' }}
-          >
-            SIGN UP
-          </button>
-        </div>
-
-        {/* Error/Success */}
-        {error && (
-          <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3 text-red-400 text-sm mb-4">
-            ❌ {error}
-          </div>
-        )}
-        {success && (
-          <div className="bg-green-500/10 border border-green-500/30 rounded-lg px-4 py-3 text-green-400 text-sm mb-4">
-            ✅ {success}
-          </div>
-        )}
-
-        {/* Form */}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-
           {!isLogin && (
             <div>
-              <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block" htmlFor="username">Username</label>
+              <label className="label" htmlFor="username">Username</label>
               <input
-                type="text"
                 id="username"
-                required maxLength={20} autoCapitalize="none" autoComplete="username"
-                placeholder="your_gamer_tag"
+                required
+                maxLength={20}
+                autoCapitalize="none"
+                autoComplete="username"
                 value={username}
-                onChange={e => setUsername(e.target.value)}
-                className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
+                onChange={(event) => setUsername(event.target.value)}
+                className="field"
               />
-              <p className="text-slate-600 text-xs mt-1">{USERNAME_HELP}</p>
+              <p className="text-muted text-sm mt-1">{USERNAME_HELP}</p>
             </div>
           )}
 
           <div>
-            <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block" htmlFor="email">Email</label>
+            <label className="label" htmlFor="email">Email</label>
             <input
-              type="email"
               id="email"
-                required autoComplete="email"
-                placeholder="you@example.com"
+              type="email"
+              required
+              autoComplete="email"
               value={email}
-              onChange={e => setEmail(e.target.value)}
-              className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
+              onChange={(event) => setEmail(event.target.value)}
+              className="field"
             />
           </div>
 
           <div>
-            <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block" htmlFor="password">Password</label>
+            <div className="flex justify-between">
+              <label className="label" htmlFor="password">Password</label>
+              {isLogin && (
+                <Link to="/reset-password" className="text-accent text-sm hover:underline">Forgot password?</Link>
+              )}
+            </div>
             <input
-              type="password"
               id="password"
-                required minLength={isLogin ? undefined : 6} autoComplete={isLogin ? 'current-password' : 'new-password'}
-                placeholder="••••••••"
+              type="password"
+              required
+              minLength={isLogin ? undefined : 6}
+              autoComplete={isLogin ? 'current-password' : 'new-password'}
               value={password}
-              onChange={e => setPassword(e.target.value)}
-              className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
+              onChange={(event) => setPassword(event.target.value)}
+              className="field"
             />
+            {!isLogin && <p className="text-muted text-sm mt-1">At least 6 characters</p>}
           </div>
 
-          {isLogin && (
-            <Link to="/reset-password" className="self-end -mt-2 py-1 text-cyan-400 text-xs hover:underline">
-              Forgot password?
-            </Link>
-          )}
+          {error && <p className="text-danger" role="alert">{error}</p>}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-gradient-to-r from-cyan-400 to-purple-500 text-black py-3 rounded-lg font-black text-sm tracking-widest hover:brightness-110 hover:-translate-y-1 transition-all duration-300 mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
-            style={{ fontFamily: 'monospace' }}
-          >
-            {loading ? 'LOADING...' : isLogin ? 'LOGIN →' : 'CREATE ACCOUNT →'}
+          <button type="submit" disabled={loading} className="btn btn-primary mt-1">
+            {loading ? 'One moment…' : isLogin ? 'Log in' : 'Create account'}
           </button>
-
         </form>
 
-        {/* Bottom text */}
-        <p className="text-center text-slate-500 text-xs mt-6">
-          {isLogin ? "Don't have an account? " : "Already have an account? "}
-          <button
-            type="button"
-            onClick={() => { setIsLogin(!isLogin); setError(''); setSuccess('') }}
-            className="text-cyan-400 hover:underline py-2"
-          >
-            {isLogin ? 'Sign Up' : 'Login'}
+        <p className="text-muted text-center mt-5">
+          {isLogin ? 'New here?' : 'Already have an account?'}{' '}
+          <button type="button" onClick={() => switchTo(!isLogin)} className="text-accent font-medium py-2 hover:underline">
+            {isLogin ? 'Create an account' : 'Log in instead'}
           </button>
         </p>
-
       </div>
     </div>
   )

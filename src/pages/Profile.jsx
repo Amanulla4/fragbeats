@@ -1,24 +1,20 @@
 // src/pages/Profile.jsx
 import { useState, useEffect } from 'react'
-import Navbar from '../components/Navbar'
+import { Link } from 'react-router-dom'
+import { Bookmark, Clapperboard, Pencil, Plus, Trash2, VideoOff } from 'lucide-react'
+import ClipCard, { ClipGridSkeleton } from '../components/ClipCard'
+import Empty from '../components/Empty'
 import Footer from '../components/Footer'
-import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import Modal from '../components/Modal'
+import Navbar from '../components/Navbar'
+import ProfileHeader from '../components/ProfileHeader'
+import SEO from '../components/SEO'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { USERNAME_HELP, cleanUsername, isValidUsername, removeFiles, updateProfile } from '../lib/profile'
-import Avatar from '../components/Avatar'
-import SEO from '../components/SEO'
-import Thumb from '../components/Thumb'
+import { supabase } from '../lib/supabase'
 
-const gameColors = {
-  BGMI: '#00f5ff',
-  Valorant: '#bf00ff',
-  'Free Fire': '#ff6b35',
-  'COD Mobile': '#ff2d55',
-  'GTA V': '#ffd700',
-  Other: '#00f5ff',
-}
+const GRID = 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6'
 
 function EditProfileModal({ username, bio, onClose, onSave }) {
   const [newUsername, setNewUsername] = useState(username || '')
@@ -26,7 +22,8 @@ function EditProfileModal({ username, bio, onClose, onSave }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  async function handleSave() {
+  async function handleSave(event) {
+    event.preventDefault()
     const name = cleanUsername(newUsername)
 
     if (name !== username && !isValidUsername(name)) {
@@ -44,222 +41,65 @@ function EditProfileModal({ username, bio, onClose, onSave }) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center px-4"
-      style={{ background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(8px)' }}
-      onClick={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <div className="w-full max-w-md bg-[#0b1425] border border-cyan-500/20 rounded-xl p-8 relative">
-        <h2
-          className="font-black text-xl text-white tracking-widest mb-6"
-          style={{ fontFamily: 'monospace' }}
-        >
-          EDIT PROFILE ✏️
-        </h2>
-
-        {error && (
-          <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3 text-red-400 text-sm mb-4">
-            ❌ {error}
-          </div>
-        )}
-
-        <div className="flex flex-col gap-4">
-          <div>
-            <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block">
-              Username
-            </label>
-            <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-cyan-400 text-sm font-bold">
-                @
-              </span>
-              <input
-                type="text"
-                value={newUsername}
-                onChange={(event) => setNewUsername(event.target.value)}
-                placeholder="your_gamer_tag"
-                maxLength={20}
-                autoCapitalize="none"
-                aria-label="Username"
-                className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg pl-8 pr-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
-              />
-            </div>
-            <p className="text-slate-600 text-xs mt-1">{USERNAME_HELP}</p>
-          </div>
-
-          <div>
-            <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block">
-              Bio
-            </label>
-            <textarea
-              value={newBio}
-              onChange={(event) => setNewBio(event.target.value)}
-              aria-label="Bio"
-              placeholder="BGMI Conqueror • Lo-fi enthusiast..."
-              rows={3}
-              maxLength={160}
-              className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600 resize-none"
-            />
-            <p className="text-slate-600 text-xs mt-1 text-right">{newBio.length}/160</p>
-          </div>
-
-          <div className="flex gap-3 mt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-3 rounded-lg font-black text-sm tracking-widest border border-cyan-500/20 text-slate-400 hover:border-cyan-400 hover:text-cyan-400 transition-all duration-300"
-              style={{ fontFamily: 'monospace' }}
-            >
-              CANCEL
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="flex-1 py-3 rounded-lg font-black text-sm tracking-widest bg-gradient-to-r from-cyan-400 to-purple-500 text-black hover:brightness-110 transition-all duration-300 disabled:opacity-50"
-              style={{ fontFamily: 'monospace' }}
-            >
-              {saving ? 'SAVING...' : 'SAVE ✅'}
-            </button>
-          </div>
+    <Modal title="Edit profile" onClose={onClose}>
+      <form onSubmit={handleSave} className="flex flex-col gap-4">
+        <div>
+          <label className="label" htmlFor="edit-username">Username</label>
+          <input
+            id="edit-username"
+            value={newUsername}
+            onChange={(event) => setNewUsername(event.target.value)}
+            maxLength={20}
+            autoCapitalize="none"
+            className="field"
+          />
+          <p className="text-muted text-sm mt-1">{USERNAME_HELP}</p>
         </div>
-      </div>
-    </div>
+        <div>
+          <label className="label" htmlFor="edit-bio">Bio</label>
+          <textarea
+            id="edit-bio"
+            value={newBio}
+            onChange={(event) => setNewBio(event.target.value)}
+            rows={3}
+            maxLength={160}
+            className="field resize-none"
+          />
+          <p className="text-muted text-sm mt-1">{newBio.length} of 160 letters</p>
+        </div>
+        {error && <p className="text-danger" role="alert">{error}</p>}
+        <button type="submit" disabled={saving} className="btn btn-primary">
+          {saving ? 'Saving…' : 'Save changes'}
+        </button>
+      </form>
+    </Modal>
   )
 }
 
-function DeleteConfirmModal({ clip, onClose, onConfirm }) {
+function DeleteClipModal({ clip, onClose, onConfirm }) {
   const [deleting, setDeleting] = useState(false)
 
-  async function handleDelete() {
-    setDeleting(true)
-    await onConfirm(clip)
-    setDeleting(false)
-  }
-
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center px-4"
-      style={{ background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(8px)' }}
-      onClick={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <div className="w-full max-w-sm bg-[#0b1425] border border-red-500/30 rounded-xl p-8">
-        <div className="text-5xl mb-4 text-center">🗑️</div>
-        <h2
-          className="font-black text-xl text-white tracking-widest mb-2 text-center"
-          style={{ fontFamily: 'monospace' }}
+    <Modal title="Delete this clip?" onClose={onClose}>
+      <p className="text-muted">
+        “{clip.title}” goes away for good, with its likes and comments.
+      </p>
+      <div className="flex gap-3 mt-5">
+        <button type="button" onClick={onClose} className="btn flex-1">Keep it</button>
+        <button
+          type="button"
+          onClick={() => { setDeleting(true); onConfirm(clip) }}
+          disabled={deleting}
+          className="btn btn-danger flex-1"
         >
-          DELETE CLIP?
-        </h2>
-        <p className="text-slate-400 text-sm text-center mb-2">"{clip.title}"</p>
-        <p className="text-slate-600 text-xs text-center mb-6">This cannot be undone</p>
-
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 py-3 rounded-lg font-black text-sm tracking-widest border border-cyan-500/20 text-slate-400 hover:border-cyan-400 hover:text-cyan-400 transition-all duration-300"
-            style={{ fontFamily: 'monospace' }}
-          >
-            CANCEL
-          </button>
-          <button
-            type="button"
-            onClick={handleDelete}
-            disabled={deleting}
-            className="flex-1 py-3 rounded-lg font-black text-sm tracking-widest bg-red-500 text-white hover:bg-red-600 transition-all duration-300 disabled:opacity-50"
-            style={{ fontFamily: 'monospace' }}
-          >
-            {deleting ? 'DELETING...' : 'DELETE'}
-          </button>
-        </div>
+          {deleting ? 'Deleting…' : 'Delete clip'}
+        </button>
       </div>
-    </div>
-  )
-}
-
-function ClipGrid({ clips, navigate, onDelete, showDelete = false }) {
-  if (clips.length === 0) {
-    return (
-      <div className="text-center py-20 border border-cyan-500/10 rounded-xl bg-[#0b1425]">
-        <div className="text-5xl mb-4">🎮</div>
-        <p className="text-slate-400 text-sm tracking-widest">NO CLIPS HERE YET</p>
-      </div>
-    )
-  }
-
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      {clips.map((clip) => {
-        const color = clip.color || gameColors[clip.game] || '#00f5ff'
-        const hasVideo = Boolean(clip.video_url)
-
-        return (
-          <div
-            key={clip.id}
-            className="bg-[#0b1425] border border-cyan-500/10 rounded-lg overflow-hidden hover:-translate-y-1 transition-all duration-300 hover:border-cyan-400/30 group relative"
-          >
-            {showDelete && (
-              <button
-                type="button"
-                onClick={(event) => { event.stopPropagation(); onDelete(clip) }}
-                aria-label="Delete clip"
-                className="absolute top-1 right-1 z-10 w-11 h-11 rounded-full bg-black/70 flex items-center justify-center text-sm transition-all duration-200 hover:bg-red-500/80 text-slate-300"
-                title="Delete clip"
-              >
-                🗑️
-              </button>
-            )}
-
-            {!hasVideo && (
-              <div className="absolute top-2 left-2 z-10 rounded-full bg-red-500/90 px-2 py-1 text-[10px] font-black tracking-widest text-white">
-                  VIDEO LOST
-              </div>
-            )}
-
-            <div
-              onClick={() => hasVideo && navigate(`/clip/${clip.id}`)}
-              className={`h-36 flex items-center justify-center relative overflow-hidden ${
-                hasVideo ? 'cursor-pointer' : 'cursor-not-allowed opacity-75'
-              }`}
-              style={{
-                background: `linear-gradient(135deg, #0b1425, ${color}22)`,
-                borderBottom: `2px solid ${color}33`,
-              }}
-            >
-              <Thumb clip={clip} className="text-5xl" />
-
-              <div className="absolute w-12 h-12 rounded-full border-2 border-white/20 bg-black/50 flex items-center justify-center text-sm backdrop-blur-sm group-hover:border-cyan-400/60 group-hover:scale-110 transition-all duration-300">
-                {hasVideo ? '▶' : '!'}
-              </div>
-            </div>
-
-            <div
-              className={`p-4 ${hasVideo ? 'cursor-pointer' : ''}`}
-              onClick={() => hasVideo && navigate(`/clip/${clip.id}`)}
-            >
-              <div className="font-black text-xs tracking-widest mb-1" style={{ fontFamily: 'monospace', color }}>
-                {clip.game || 'Other'}
-              </div>
-              <div className="text-white text-sm font-bold mb-1 truncate">
-                {clip.title || 'Untitled Clip'}
-              </div>
-              <div className="text-slate-500 text-xs mb-3 truncate">
-                🎵 {clip.music || 'No music'}
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-slate-500 text-xs">👁 {clip.views || 0}</span>
-                <span className="text-slate-500 text-xs">❤️ {clip.likes || 0}</span>
-              </div>
-            </div>
-          </div>
-        )
-      })}
-    </div>
+    </Modal>
   )
 }
 
 function Profile() {
-  const navigate = useNavigate()
   const { user, profile, refreshProfile } = useAuth()
   const toast = useToast()
   const userId = user.id
@@ -304,7 +144,7 @@ function Profile() {
 
     await refreshProfile()
     setEditOpen(false)
-    toast.success('Profile updated!')
+    toast.success('Profile saved')
     return null
   }
 
@@ -320,212 +160,119 @@ function Profile() {
     await removeFiles([clip.video_url, clip.thumbnail_url])
     setClips((prev) => prev.filter((item) => item.id !== clip.id))
     setSavedClips((prev) => prev.filter((item) => item.id !== clip.id))
-    toast.show('Clip deleted', { icon: '🗑️' })
+    toast.show('Clip deleted')
   }
 
-  const playableClips = clips.filter((clip) => clip.video_url)
-  const totalViews = clips.reduce((sum, clip) => sum + (clip.views || 0), 0)
-  const totalLikes = clips.reduce((sum, clip) => sum + (clip.likes || 0), 0)
-  const { username, bio, verified } = profile
-  const displayName = username
-  const lostClips = clips.length - playableClips.length
-
-  const stats = [
-    { label: 'Clips', value: playableClips.length },
-    { label: 'Total Views', value: totalViews > 999 ? `${(totalViews / 1000).toFixed(1)}K` : totalViews },
-    { label: 'Total Likes', value: totalLikes > 999 ? `${(totalLikes / 1000).toFixed(1)}K` : totalLikes },
-    { label: 'Followers', value: followerCount > 999 ? `${(followerCount / 1000).toFixed(1)}K` : followerCount },
-  ]
+  const total = (key) => clips.reduce((sum, clip) => sum + (clip[key] || 0), 0)
+  const plural = (count, word) => (count === 1 ? word : `${word}s`)
+  const playable = clips.filter((clip) => clip.video_url)
+  const lost = clips.filter((clip) => !clip.video_url)
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
-      <SEO
-        title={`@${displayName} — My Profile`}
-        description="Manage your FragBeats profile, clips and saved content."
-        url="/profile"
-      />
+    <div className="min-h-screen">
+      <SEO title="Your profile" url="/profile" />
       <Navbar />
+
+      <main className="max-w-6xl mx-auto px-4 md:px-8 pt-24 pb-20">
+        <ProfileHeader
+          profile={profile}
+          note={user.email}
+          stats={[
+            [playable.length, plural(playable.length, 'clip')],
+            [followerCount, plural(followerCount, 'follower')],
+            [total('views'), plural(total('views'), 'view')],
+            [total('likes'), plural(total('likes'), 'like')],
+          ]}
+        >
+          <Link to="/upload" className="btn btn-primary">
+            <Plus className="w-5 h-5" /> Upload a clip
+          </Link>
+          <button type="button" onClick={() => setEditOpen(true)} className="btn">
+            <Pencil className="w-4 h-4" /> Edit profile
+          </button>
+        </ProfileHeader>
+
+        <div className="flex gap-2 mb-6">
+          <button type="button" onClick={() => setActiveTab('myClips')} aria-pressed={activeTab === 'myClips'} className="chip">
+            Your clips ({playable.length})
+          </button>
+          <button type="button" onClick={() => setActiveTab('saved')} aria-pressed={activeTab === 'saved'} className="chip">
+            Saved ({savedClips.length})
+          </button>
+        </div>
+
+        {loading ? (
+          <ClipGridSkeleton />
+        ) : activeTab === 'saved' ? (
+          savedClips.length === 0 ? (
+            <Empty icon={Bookmark} title="Nothing saved yet" text="Tap Save on a clip to keep it here. Only you can see this list.">
+              <Link to="/feed" className="btn btn-primary">Watch the feed</Link>
+            </Empty>
+          ) : (
+            <div className={GRID}>
+              {savedClips.map((clip) => <ClipCard key={clip.id} clip={clip} />)}
+            </div>
+          )
+        ) : (
+          <>
+            {playable.length === 0 ? (
+              <Empty icon={Clapperboard} title="No clips yet" text="Your uploads show up here.">
+                <Link to="/upload" className="btn btn-primary">Upload your first clip</Link>
+              </Empty>
+            ) : (
+              <div className={GRID}>
+                {playable.map((clip) => (
+                  <div key={clip.id} className="relative">
+                    <ClipCard clip={clip} />
+                    <button
+                      type="button"
+                      onClick={() => setDeleteClip(clip)}
+                      aria-label="Delete clip"
+                      className="keep-dark icon-btn absolute top-1.5 right-1.5 !bg-black/70 !text-white"
+                    >
+                      <Trash2 className="w-4.5 h-4.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {lost.length > 0 && (
+              <section className="mt-12 max-w-2xl">
+                <h2 className="text-xl">Clips without a video</h2>
+                <p className="text-muted mt-1 mb-3">
+                  The video files of these clips are missing from the server. Only you can see them. Upload the video
+                  again as a new clip.
+                </p>
+                <ul className="divide-y divide-line border-y border-line">
+                  {lost.map((clip) => (
+                    <li key={clip.id} className="flex items-center gap-3 py-1.5">
+                      <VideoOff className="w-5 h-5 text-muted flex-shrink-0" />
+                      <span className="flex-1 truncate">{clip.title || 'Untitled clip'}</span>
+                      <button type="button" onClick={() => setDeleteClip(clip)} aria-label="Delete clip" className="icon-btn">
+                        <Trash2 className="w-4.5 h-4.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
+        )}
+      </main>
+      <Footer />
 
       {editOpen && (
         <EditProfileModal
-          username={username}
-          bio={bio}
+          username={profile.username}
+          bio={profile.bio}
           onClose={() => setEditOpen(false)}
           onSave={handleSaveProfile}
         />
       )}
-
       {deleteClip && (
-        <DeleteConfirmModal
-          clip={deleteClip}
-          onClose={() => setDeleteClip(null)}
-          onConfirm={handleDeleteClip}
-        />
+        <DeleteClipModal clip={deleteClip} onClose={() => setDeleteClip(null)} onConfirm={handleDeleteClip} />
       )}
-
-      <div className="max-w-4xl mx-auto px-5 md:px-8 pt-32 pb-44 md:pb-24">
-        <div className="bg-[#0b1425] border border-cyan-500/20 rounded-xl p-6 md:p-8 mb-8 relative overflow-hidden">
-          <div className="relative z-10 flex flex-col md:flex-row items-center md:items-start gap-6">
-            <Avatar url={profile.avatar_url} name={displayName} className="w-24 h-24 text-4xl" />
-
-            <div className="flex-1 text-center md:text-left">
-              <div className="flex items-center gap-2 justify-center md:justify-start mb-1">
-                <h1 className="font-black text-2xl text-white tracking-widest break-all" style={{ fontFamily: 'monospace' }}>
-                  @{displayName}
-                </h1>
-                {verified && <span title="Verified Creator" className="text-xl">✅</span>}
-              </div>
-
-              <p className="text-cyan-400 text-sm mb-1 tracking-widest">
-                FragBeats Creator
-                {verified && (
-                  <span className="text-xs bg-cyan-500/20 text-cyan-400 px-2 py-0.5 rounded ml-1">
-                    VERIFIED
-                  </span>
-                )}
-              </p>
-
-              {bio && <p className="text-slate-400 text-sm mb-2">{bio}</p>}
-              <p className="text-slate-500 text-xs">{user?.email}</p>
-
-              <div className="flex gap-3 mt-4 justify-center md:justify-start flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => navigate('/upload')}
-                  className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-5 py-2 rounded font-black text-xs tracking-widest hover:brightness-110 transition-all duration-200"
-                  style={{ fontFamily: 'monospace' }}
-                >
-                  + UPLOAD CLIP
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditOpen(true)}
-                  className="border border-cyan-500/20 text-slate-400 px-5 py-2 rounded text-xs tracking-widest hover:border-cyan-400 hover:text-cyan-400 transition-all duration-200"
-                >
-                  ✏️ Edit Profile
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="relative z-10 grid grid-cols-2 md:grid-cols-4 gap-4 mt-8 pt-8 border-t border-cyan-500/10">
-            {stats.map((stat) => (
-              <div key={stat.label} className="text-center">
-                <div
-                  className="font-black text-2xl bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent"
-                  style={{ fontFamily: 'monospace' }}
-                >
-                  {stat.value}
-                </div>
-                <div className="text-slate-500 text-xs tracking-widest uppercase mt-1">
-                  {stat.label}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex gap-3 mb-6 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setActiveTab('myClips')}
-            className={`px-5 py-2 rounded-lg text-xs font-black tracking-widest transition-all duration-200 ${
-              activeTab === 'myClips'
-                ? 'bg-gradient-to-r from-cyan-400 to-purple-500 text-black'
-                : 'bg-[#0b1425] border border-cyan-500/20 text-slate-400 hover:border-cyan-400'
-            }`}
-            style={{ fontFamily: 'monospace' }}
-          >
-            🎮 My Clips ({clips.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('saved')}
-            className={`px-5 py-2 rounded-lg text-xs font-black tracking-widest transition-all duration-200 ${
-              activeTab === 'saved'
-                ? 'bg-gradient-to-r from-cyan-400 to-purple-500 text-black'
-                : 'bg-[#0b1425] border border-cyan-500/20 text-slate-400 hover:border-cyan-400'
-            }`}
-            style={{ fontFamily: 'monospace' }}
-          >
-            🔖 Saved ({savedClips.length})
-          </button>
-        </div>
-
-        {activeTab === 'myClips' && lostClips > 0 && (
-          <p className="text-slate-400 text-sm mb-4">
-            {lostClips === 1 ? 'The video file of 1 clip is' : `The video files of ${lostClips} clips are`} missing from
-            the server. Only you can see {lostClips === 1 ? 'it' : 'them'} here. Upload the video again as a new clip.
-          </p>
-        )}
-
-        {activeTab === 'myClips' && (
-          loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {[1, 2, 3].map((item) => (
-                <div key={item} className="bg-[#0b1425] border border-cyan-500/10 rounded-lg overflow-hidden animate-pulse">
-                  <div className="h-36 bg-cyan-500/10" />
-                  <div className="p-4 space-y-2">
-                    <div className="h-3 bg-cyan-500/10 rounded w-1/3" />
-                    <div className="h-4 bg-cyan-500/10 rounded w-2/3" />
-                    <div className="h-3 bg-cyan-500/10 rounded w-1/2" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : clips.length === 0 ? (
-            <div className="text-center py-20 border border-cyan-500/10 rounded-xl bg-[#0b1425]">
-              <div className="text-5xl mb-4">🎮</div>
-              <p className="text-slate-400 text-sm tracking-widest mb-4">NO CLIPS YET</p>
-              <button
-                type="button"
-                onClick={() => navigate('/upload')}
-                className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-6 py-2 rounded font-black text-xs tracking-widest hover:brightness-110 transition-all"
-                style={{ fontFamily: 'monospace' }}
-              >
-                UPLOAD YOUR FIRST CLIP
-              </button>
-            </div>
-          ) : (
-            <ClipGrid clips={clips} navigate={navigate} onDelete={setDeleteClip} showDelete />
-          )
-        )}
-
-        {activeTab === 'saved' && (
-          loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {[1, 2, 3].map((item) => (
-                <div key={item} className="bg-[#0b1425] border border-cyan-500/10 rounded-lg overflow-hidden animate-pulse">
-                  <div className="h-36 bg-cyan-500/10" />
-                  <div className="p-4 space-y-2">
-                    <div className="h-3 bg-cyan-500/10 rounded w-1/3" />
-                    <div className="h-4 bg-cyan-500/10 rounded w-2/3" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : savedClips.length === 0 ? (
-            <div className="text-center py-20 border border-cyan-500/10 rounded-xl bg-[#0b1425]">
-              <div className="text-5xl mb-4">🔖</div>
-              <p className="text-slate-400 text-sm tracking-widest mb-2">NO SAVED CLIPS YET</p>
-              <p className="text-slate-600 text-xs mb-4">Tap 📌 on any clip in the feed to save it</p>
-              <button
-                type="button"
-                onClick={() => navigate('/feed')}
-                className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-6 py-2 rounded font-black text-xs tracking-widest hover:brightness-110 transition-all"
-                style={{ fontFamily: 'monospace' }}
-              >
-                GO TO FEED
-              </button>
-            </div>
-          ) : (
-            <ClipGrid clips={savedClips} navigate={navigate} showDelete={false} />
-          )
-        )}
-      </div>
-
-      <Footer />
     </div>
   )
 }

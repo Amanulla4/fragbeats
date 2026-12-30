@@ -6,11 +6,6 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { supabase } from '../lib/supabase'
 
-const INPUT =
-  'w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 placeholder-slate-600'
-const LABEL = 'text-slate-400 text-xs tracking-widest uppercase mb-2 block'
-const BUTTON =
-  'w-full bg-gradient-to-r from-cyan-400 to-purple-500 text-black py-3 rounded-lg font-black text-sm tracking-widest hover:brightness-110 disabled:opacity-50'
 
 function errorText(error) {
   switch (error.code) {
@@ -53,8 +48,8 @@ function RequestLink({ expired }) {
 
   if (sentTo) {
     return (
-      <p className="text-slate-300 text-sm leading-relaxed text-center" role="status">
-        If <b className="text-white break-all">{sentTo}</b> has an account, a link is on its way. Open it to choose a new
+      <p className="text-ink text-sm leading-relaxed text-center" role="status">
+        If <b className="text-ink break-all">{sentTo}</b> has an account, a link is on its way. Open it to choose a new
         password. Check your spam folder too.
       </p>
     )
@@ -63,7 +58,7 @@ function RequestLink({ expired }) {
   return (
     <form onSubmit={send} className="flex flex-col gap-4">
       <div>
-        <label className={LABEL} htmlFor="email">Email</label>
+        <label className="label" htmlFor="email">Email</label>
         <input
           id="email"
           type="email"
@@ -72,12 +67,12 @@ function RequestLink({ expired }) {
           placeholder="you@example.com"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          className={INPUT}
+          className="field"
         />
       </div>
-      {error && <p className="text-red-400 text-sm" role="alert">{error}</p>}
-      <button type="submit" disabled={busy} className={BUTTON} style={{ fontFamily: 'monospace' }}>
-        {busy ? 'SENDING...' : 'SEND LINK'}
+      {error && <p className="text-danger text-sm" role="alert">{error}</p>}
+      <button type="submit" disabled={busy} className="btn btn-primary">
+        {busy ? 'Sending…' : 'Send link'}
       </button>
     </form>
   )
@@ -115,10 +110,10 @@ function NewPassword({ email }) {
 
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
-      <p className="text-slate-400 text-sm break-all">Account: {email}</p>
+      <p className="text-muted text-sm break-all">Account: {email}</p>
       <input type="email" value={email} readOnly hidden autoComplete="username" />
       <div>
-        <label className={LABEL} htmlFor="password">New password</label>
+        <label className="label" htmlFor="password">New password</label>
         <input
           id="password"
           type="password"
@@ -127,12 +122,12 @@ function NewPassword({ email }) {
           autoComplete="new-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className={INPUT}
+          className="field"
         />
-        <p className="text-slate-500 text-xs mt-1">At least 6 characters</p>
+        <p className="text-muted text-sm mt-1">At least 6 characters</p>
       </div>
       <div>
-        <label className={LABEL} htmlFor="repeat">Type it again</label>
+        <label className="label" htmlFor="repeat">Type it again</label>
         <input
           id="repeat"
           type="password"
@@ -140,12 +135,12 @@ function NewPassword({ email }) {
           autoComplete="new-password"
           value={repeat}
           onChange={(event) => setRepeat(event.target.value)}
-          className={INPUT}
+          className="field"
         />
       </div>
-      {error && <p className="text-red-400 text-sm" role="alert">{error}</p>}
-      <button type="submit" disabled={busy} className={BUTTON} style={{ fontFamily: 'monospace' }}>
-        {busy ? 'SAVING...' : 'SAVE PASSWORD'}
+      {error && <p className="text-danger text-sm" role="alert">{error}</p>}
+      <button type="submit" disabled={busy} className="btn btn-primary">
+        {busy ? 'Saving…' : 'Save password'}
       </button>
     </form>
   )
@@ -158,16 +153,16 @@ function ResetPassword() {
   const changing = user && !expired
 
   return (
-    <div className="min-h-screen bg-[#040810] flex items-center justify-center px-4">
+    <div className="min-h-screen flex items-center justify-center px-4">
       <SEO title="Password" url="/reset-password" />
 
-      <div className="w-full max-w-md bg-[#0b1425] border border-cyan-500/20 rounded-xl p-8">
-        <h1 className="font-black text-xl text-white tracking-widest mb-6 text-center" style={{ fontFamily: 'monospace' }}>
-          {changing ? 'NEW PASSWORD' : 'FORGOT PASSWORD?'}
+      <div className="w-full max-w-md bg-card border border-line rounded-xl p-6 md:p-8">
+        <h1 className="text-2xl mb-5">
+          {changing ? 'Choose a new password' : 'Forgot your password?'}
         </h1>
 
         {loading ? (
-          <p className="text-slate-400 text-sm text-center">Checking...</p>
+          <p className="text-muted text-sm text-center">Checking...</p>
         ) : changing ? (
           <NewPassword email={user.email} />
         ) : (
@@ -177,7 +172,7 @@ function ResetPassword() {
         <button
           type="button"
           onClick={() => navigate(user ? '/settings' : '/auth')}
-          className="block mx-auto mt-6 text-cyan-400 text-xs py-2 px-4 hover:underline"
+          className="block mx-auto mt-6 text-accent text-sm py-2 px-4 hover:underline"
         >
           {user ? 'Back to settings' : 'Back to login'}
         </button>

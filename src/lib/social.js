@@ -36,3 +36,21 @@ export function commentError(error) {
     ? 'This creator has turned comments off.'
     : 'Could not post comment. Try again.'
 }
+
+// Names and pictures for a list of user ids: { [user_id]: profile }
+export async function loadPeople(userIds) {
+  const ids = [...new Set(userIds.filter(Boolean))]
+  if (ids.length === 0) return {}
+
+  const { data } = await supabase
+    .from('profiles')
+    .select('user_id, username, verified, avatar_url')
+    .in('user_id', ids)
+
+  return Object.fromEntries((data || []).map((row) => [row.user_id, row]))
+}
+
+export function shareOnWhatsApp(clip) {
+  const text = `${clip.title}\n${window.location.origin}/clip/${clip.id}`
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
+}

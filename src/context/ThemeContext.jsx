@@ -17,7 +17,7 @@ export function ThemeProvider({ children }) {
     document.documentElement.classList.toggle('light-mode', !isDark)
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', isDark ? '#040810' : '#f0f4f8')
+      ?.setAttribute('content', isDark ? '#0b0e20' : '#f4f6fd')
     try {
       localStorage.setItem('fragbeats-theme', isDark ? 'dark' : 'light')
     } catch {

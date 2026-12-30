@@ -43,10 +43,10 @@ function OnboardingGuard({ children }) {
 
   if (profileFailed) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg)' }}>
-        <p className="text-slate-400 text-sm">Could not load your profile. Check your connection.</p>
-        <button type="button" onClick={refreshProfile} className="text-cyan-400 text-sm font-bold py-2 px-4">
-          TRY AGAIN
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+        <p className="text-muted">Could not load your profile. Check your connection.</p>
+        <button type="button" onClick={refreshProfile} className="btn btn-primary">
+          Try again
         </button>
       </div>
     )

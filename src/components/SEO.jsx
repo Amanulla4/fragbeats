@@ -3,7 +3,7 @@ import { Helmet } from 'react-helmet-async'
 
 const BASE_URL = 'https://fragbeats.vercel.app'
 const DEFAULT_IMAGE = `${BASE_URL}/og-image.png`
-const DEFAULT_TITLE = 'FragBeats — Game. Edit. Vibe.'
+const DEFAULT_TITLE = 'FragBeats: gaming clips with a beat'
 const DEFAULT_DESCRIPTION = 'Short-form gaming clips for Indian creators. Upload, discover, like, save, and share your best frags.'
 
 function SEO({ title, description, image, url, type = 'website' }) {
@@ -25,8 +25,6 @@ function SEO({ title, description, image, url, type = 'website' }) {
       <meta property="og:title" content={fullTitle} />
       <meta property="og:description" content={fullDescription} />
       <meta property="og:image" content={fullImage} />
-      <meta property="og:image:width" content="1200" />
-      <meta property="og:image:height" content="630" />
 
       {/* Twitter */}
       <meta name="twitter:card" content="summary_large_image" />

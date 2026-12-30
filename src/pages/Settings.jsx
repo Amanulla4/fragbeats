@@ -13,18 +13,16 @@ import { supabase } from '../lib/supabase'
 import { makeAvatar } from '../lib/video'
 
 const SECTIONS = ['Account', 'Notifications', 'Privacy', 'Appearance']
-const INPUT =
-  'w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 disabled:opacity-60'
-const LABEL = 'text-slate-400 text-xs tracking-widest uppercase mb-2 block'
-const BUTTON =
-  'bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-6 py-3 rounded-lg font-black text-sm tracking-widest hover:brightness-110 disabled:opacity-50 self-start'
+const INPUT = 'field disabled:opacity-60'
+const LABEL = 'label'
+const BUTTON = 'btn btn-primary self-start'
 
 function Row({ title, text, children }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-4 border-b border-cyan-500/10 last:border-0">
+    <div className="flex items-center justify-between gap-4 py-4 border-b border-line last:border-0">
       <div>
-        <div className="text-white text-sm font-bold">{title}</div>
-        <div className="text-slate-500 text-xs mt-0.5">{text}</div>
+        <div className="font-semibold">{title}</div>
+        <div className="text-muted text-sm mt-0.5">{text}</div>
       </div>
       {children}
     </div>
@@ -40,19 +38,19 @@ function Toggle({ label, value, onChange, disabled }) {
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!value)}
-      className={`w-12 h-6 rounded-full transition-all duration-300 relative flex-shrink-0 disabled:opacity-50 ${
-        value ? 'bg-gradient-to-r from-cyan-400 to-purple-500' : 'bg-slate-700'
+      className={`w-12 h-6 rounded-full relative flex-shrink-0 disabled:opacity-50 ${
+        value ? 'bg-accent' : 'bg-muted'
       }`}
     >
-      <span className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all duration-300 ${value ? 'left-7' : 'left-1'}`} />
+      <span className={`absolute top-1 w-4 h-4 rounded-full bg-white ${value ? 'left-7' : 'left-1'}`} />
     </button>
   )
 }
 
 function Panel({ title, children }) {
   return (
-    <div className="bg-[#0b1425] border border-cyan-500/10 rounded-xl p-6">
-      <h2 className="font-black text-white tracking-widest mb-4" style={{ fontFamily: 'monospace' }}>
+    <div>
+      <h2 className="text-2xl mb-4">
         {title}
       </h2>
       {children}
@@ -116,8 +114,8 @@ function Account() {
   }
 
   return (
-    <Panel title="ACCOUNT">
-      <div className="flex items-center gap-4 mb-6 pb-6 border-b border-cyan-500/10">
+    <Panel title="Account">
+      <div className="flex items-center gap-4 mb-6 pb-6 border-b border-line">
         <Avatar url={profile.avatar_url} name={profile.username} className="w-16 h-16 text-2xl" />
         <input
           ref={fileRef}
@@ -133,10 +131,9 @@ function Account() {
           type="button"
           disabled={busy}
           onClick={() => fileRef.current.click()}
-          className="border border-cyan-500/30 text-cyan-400 px-4 py-3 rounded-lg text-xs font-black tracking-widest disabled:opacity-50"
-          style={{ fontFamily: 'monospace' }}
+          className="btn flex-shrink-0"
         >
-          CHANGE PICTURE
+          Change picture
         </button>
       </div>
 
@@ -151,7 +148,7 @@ function Account() {
             onChange={(event) => setUsername(event.target.value)}
             className={INPUT}
           />
-          <p className="text-slate-500 text-xs mt-1">{USERNAME_HELP}. Changing it changes your profile link.</p>
+          <p className="text-muted text-sm mt-1">{USERNAME_HELP}. Changing it changes your profile link.</p>
         </div>
         <div>
           <label htmlFor="email" className={LABEL}>Email (only you can see this)</label>
@@ -167,14 +164,14 @@ function Account() {
             onChange={(event) => setBio(event.target.value)}
             className={`${INPUT} resize-none`}
           />
-          <p className="text-slate-500 text-xs mt-1 text-right">{bio.length}/160</p>
+          <p className="text-muted text-sm mt-1 text-right">{bio.length}/160</p>
         </div>
-        <button type="button" onClick={save} disabled={busy || !changed} className={BUTTON} style={{ fontFamily: 'monospace' }}>
-          {busy ? 'SAVING...' : 'SAVE CHANGES'}
+        <button type="button" onClick={save} disabled={busy || !changed} className={BUTTON}>
+          {busy ? 'Saving…' : 'Save changes'}
         </button>
       </div>
 
-      <Link to="/reset-password" className="inline-block mt-6 py-2 text-cyan-400 text-sm font-bold hover:underline">
+      <Link to="/reset-password" className="inline-block mt-6 py-2 text-accent text-sm font-bold hover:underline">
         Change password
       </Link>
     </Panel>
@@ -221,9 +218,9 @@ function DeviceAlerts() {
         <button
           type="button"
           onClick={async () => setPermission(await Notification.requestPermission())}
-          className="border border-cyan-500/30 text-cyan-400 px-4 py-2 rounded-lg text-xs font-black flex-shrink-0"
+          className="btn flex-shrink-0"
         >
-          TURN ON
+          Turn on
         </button>
       )}
     </Row>
@@ -259,14 +256,14 @@ function DeleteAccount() {
 
   return (
     <div className="pt-4">
-      <div className="text-red-400 text-sm font-bold">Delete account</div>
-      <p className="text-slate-500 text-xs mt-0.5 mb-3">
+      <div className="text-danger font-semibold">Delete account</div>
+      <p className="text-muted text-sm mt-0.5 mb-3">
         Deletes your profile, clips, comments and likes for good. This cannot be undone.
       </p>
       {open ? (
         <div className="flex flex-col gap-3 max-w-sm">
-          <label htmlFor="confirm" className="text-slate-400 text-xs">
-            Type <b className="text-white">{profile.username}</b> to confirm
+          <label htmlFor="confirm" className="text-muted text-sm">
+            Type <b className="text-ink">{profile.username}</b> to confirm
           </label>
           <input
             id="confirm"
@@ -277,14 +274,14 @@ function DeleteAccount() {
             className={INPUT}
           />
           <div className="flex gap-3">
-            <button type="button" onClick={() => setOpen(false)} disabled={busy} className="px-4 py-3 text-slate-400 text-sm">
+            <button type="button" onClick={() => setOpen(false)} disabled={busy} className="btn">
               Cancel
             </button>
             <button
               type="button"
               onClick={remove}
               disabled={busy || typed.trim() !== profile.username}
-              className="keep-dark bg-red-600 text-white px-4 py-3 rounded-lg text-sm font-bold disabled:opacity-40"
+              className="btn btn-danger"
             >
               {busy ? 'Deleting...' : 'Delete for good'}
             </button>
@@ -294,7 +291,7 @@ function DeleteAccount() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-xs font-bold"
+          className="btn text-danger"
         >
           Delete my account
         </button>
@@ -312,33 +309,31 @@ function Settings() {
       <SEO title="Settings" url="/settings" />
       <Navbar />
 
-      <div className="max-w-4xl mx-auto px-5 md:px-8 pt-32 pb-16">
-        <p className="text-cyan-400 text-xs tracking-widest uppercase mb-3">// SETTINGS</p>
-        <h1 className="font-black text-4xl text-white mb-8" style={{ fontFamily: 'monospace' }}>
-          Settings ⚙️
+      <div className="max-w-4xl mx-auto px-4 md:px-8 pt-24 pb-16">
+        <h1 className="text-4xl mb-6">
+          Settings
         </h1>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <div className="bg-[#0b1425] border border-cyan-500/10 rounded-xl overflow-hidden self-start grid grid-cols-2 md:grid-cols-1">
+        <div className="grid md:grid-cols-[11rem_1fr] gap-8 md:gap-14">
+          <div className="flex flex-wrap md:flex-col gap-2 self-start">
             {SECTIONS.map((name) => (
               <button
                 key={name}
                 type="button"
                 onClick={() => setSection(name)}
-                className={`text-left px-4 py-3 text-sm ${
-                  section === name ? 'text-cyan-400 bg-cyan-500/10 font-bold' : 'text-slate-400 hover:text-cyan-400'
-                }`}
+                aria-pressed={section === name}
+                className="chip md:text-left"
               >
                 {name}
               </button>
             ))}
           </div>
 
-          <div className="md:col-span-3">
+          <div className="max-w-xl">
             {section === 'Account' && <Account />}
 
             {section === 'Notifications' && (
-              <Panel title="NOTIFICATIONS">
+              <Panel title="Notifications">
                 <ProfileToggle field="notify_likes" title="Likes" text="When someone likes your clip" />
                 <ProfileToggle field="notify_comments" title="Comments" text="When someone comments on your clip" />
                 <ProfileToggle field="notify_follows" title="New followers" text="When someone follows you" />
@@ -347,14 +342,14 @@ function Settings() {
             )}
 
             {section === 'Privacy' && (
-              <Panel title="PRIVACY">
+              <Panel title="Privacy">
                 <ProfileToggle field="allow_comments" title="Allow comments" text="Let others comment on your clips" />
                 <DeleteAccount />
               </Panel>
             )}
 
             {section === 'Appearance' && (
-              <Panel title="APPEARANCE">
+              <Panel title="Appearance">
                 <Row title="Dark mode" text="Saved on this device">
                   <Toggle label="Dark mode" value={isDark} onChange={toggleTheme} />
                 </Row>

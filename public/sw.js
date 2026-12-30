@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fragbeats-v2'
+const CACHE_NAME = 'fragbeats-v3'
 const APP_SHELL = ['/', '/manifest.json', '/favicon.svg', '/icon-192.png']
 
 self.addEventListener('install', (event) => {
@@ -35,7 +35,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.headers.get('content-type')?.includes('text/html')) save('/', response)
+          // Clip pages carry the preview of that one clip.
+          if (!url.pathname.startsWith('/clip/') && response.headers.get('content-type')?.includes('text/html')) save('/', response)
           return response
         })
         .catch(() => caches.match('/'))

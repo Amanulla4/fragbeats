@@ -1,15 +1,18 @@
+// src/pages/Waitlist.jsx
 import { useState } from 'react'
-import Navbar from '../components/Navbar'
+import { Link } from 'react-router-dom'
+import { Check, CircleCheck } from 'lucide-react'
 import Footer from '../components/Footer'
+import Navbar from '../components/Navbar'
 import SEO from '../components/SEO'
 import { useSiteStats } from '../lib/stats'
 import { supabase } from '../lib/supabase'
 
 const PERKS = [
-  { icon: '🎮', title: 'Early Access', desc: 'Be the first to upload clips when FragBeats Pro launches' },
-  { icon: '🎵', title: 'Free Pro Month', desc: 'Get 1 month of FragBeats Pro absolutely free' },
-  { icon: '👑', title: 'Founder Badge', desc: 'Exclusive founder badge on your profile forever' },
-  { icon: '🔥', title: 'Priority Support', desc: 'Direct access to the FragBeats team' },
+  'Use FragBeats Pro before everyone else',
+  'One month of Pro for free',
+  'A founder badge on your profile for ever',
+  'Direct help from the FragBeats team',
 ]
 
 function Waitlist() {
@@ -33,138 +36,51 @@ function Waitlist() {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
+    <div className="min-h-screen">
       <SEO title="Waitlist" description="Get early access to FragBeats Pro." url="/waitlist" />
       <Navbar />
 
-      <div className="max-w-4xl mx-auto px-8 pt-32 pb-16">
-
-        {/* Header */}
-        <div className="text-center mb-12">
-          <div className="inline-flex items-center gap-2 border border-cyan-500/30 rounded-full px-4 py-2 text-cyan-400 text-xs tracking-widest uppercase mb-6 bg-cyan-500/5">
-            🚀 Coming Soon
-          </div>
-          <h1 className="font-black text-5xl md:text-7xl text-white mb-6 leading-none" style={{ fontFamily: 'monospace' }}>
-            Join the
-            <span className="block bg-gradient-to-r from-cyan-400 via-purple-500 to-orange-400 bg-clip-text text-transparent">
-              Waitlist 🔥
-            </span>
-          </h1>
-          <p className="text-slate-400 text-lg max-w-xl mx-auto leading-relaxed">
-            FragBeats Pro is launching soon. Join the waitlist to get early access, a free month and an exclusive founder badge.
+      <main className="max-w-5xl mx-auto px-4 md:px-8 pt-24 md:pt-32 pb-20 grid md:grid-cols-2 gap-10 md:gap-16">
+        <div>
+          <h1 className="text-5xl">Get Pro first</h1>
+          <p className="text-muted text-lg mt-3">
+            FragBeats Pro is coming. Join the waitlist and you get:
           </p>
-        </div>
-
-        {waiting > 0 && (
-        <div className="text-center mb-12">
-          <div className="inline-flex items-center gap-3 bg-[#0b1425] border border-cyan-500/20 rounded-full px-6 py-3">
-            <div className="flex -space-x-2">
-              {['🎮', '🔫', '🔥', '💀', '⚡'].map((emoji, i) => (
-                <div key={i} className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-400 to-purple-500 flex items-center justify-center text-sm border-2 border-[#0b1425]">
-                  {emoji}
-                </div>
-              ))}
-            </div>
-            <span className="text-white text-sm font-bold">
-              <span className="text-cyan-400">{waiting.toLocaleString()}</span> {waiting === 1 ? 'gamer' : 'gamers'} waiting
-            </span>
-          </div>
-        </div>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
-
-          {/* Form */}
-          <div className="bg-[#0b1425] border border-cyan-500/20 rounded-xl p-6">
-            {submitted ? (
-              <div className="text-center py-8">
-                <div className="text-6xl mb-4">🎉</div>
-                <h3 className="font-black text-2xl text-white mb-2" style={{ fontFamily: 'monospace' }}>
-                  YOU'RE IN!
-                </h3>
-                <p className="text-slate-400 mb-4">We'll email {email} when FragBeats Pro opens.</p>
-                <div className="flex gap-3 mt-4 justify-center">
-                  <button
-                    onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent('I just joined the FragBeats waitlist! 🎮🔥 https://fragbeats.vercel.app/waitlist')}`, '_blank')}
-                    className="px-4 py-2 bg-green-500/20 border border-green-500/30 rounded-lg text-green-400 text-xs font-bold hover:border-green-400 transition-all duration-200"
-                  >
-                    Share on WhatsApp
-                  </button>
-                  <button
-                    onClick={() => window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent('I just joined the FragBeats waitlist! 🎮🔥 https://fragbeats.vercel.app/waitlist')}`, '_blank')}
-                    className="px-4 py-2 bg-blue-500/20 border border-blue-500/30 rounded-lg text-blue-400 text-xs font-bold hover:border-blue-400 transition-all duration-200"
-                  >
-                    Share on Twitter
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <h3 className="font-black text-white tracking-widest mb-6" style={{ fontFamily: 'monospace' }}>
-                  RESERVE YOUR SPOT
-                </h3>
-                <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-                  <div>
-                    <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block">Your Name</label>
-                    <input
-                      type="text"
-                      placeholder="Your name"
-                      required
-                      maxLength={80}
-                      aria-label="Your name"
-                      value={name}
-                      onChange={e => setName(e.target.value)}
-                      className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-slate-400 text-xs tracking-widest uppercase mb-2 block">Email</label>
-                    <input
-                      type="email"
-                      placeholder="you@example.com"
-                      required
-                      aria-label="Email"
-                      value={email}
-                      onChange={e => setEmail(e.target.value)}
-                      className="w-full bg-[#040810] border border-cyan-500/20 rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-cyan-400 transition-colors duration-200 placeholder-slate-600"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={sending}
-                    className="w-full bg-gradient-to-r from-cyan-400 to-purple-500 text-black py-3 rounded-lg font-black text-sm tracking-widest hover:brightness-110 transition-all duration-200"
-                    style={{ fontFamily: 'monospace' }}
-                  >
-                    {sending ? 'JOINING...' : 'JOIN WAITLIST 🚀'}
-                  </button>
-                  {error && <p className="text-red-400 text-sm">{error}</p>}
-                  <p className="text-slate-600 text-xs text-center">
-                    No spam. Ever. We'll only email you about FragBeats.
-                  </p>
-                </form>
-              </>
-            )}
-          </div>
-
-          {/* Perks */}
-          <div className="flex flex-col gap-4">
-            <h3 className="font-black text-white tracking-widest" style={{ fontFamily: 'monospace' }}>
-              WHAT YOU GET 🎁
-            </h3>
-            {PERKS.map(perk => (
-              <div key={perk.title} className="flex gap-4 p-4 bg-[#0b1425] border border-cyan-500/10 rounded-xl hover:border-cyan-400/30 transition-all duration-300">
-                <div className="text-3xl flex-shrink-0">{perk.icon}</div>
-                <div>
-                  <div className="text-white font-bold text-sm mb-1">{perk.title}</div>
-                  <div className="text-slate-500 text-xs leading-relaxed">{perk.desc}</div>
-                </div>
-              </div>
+          <ul className="flex flex-col gap-2.5 mt-5">
+            {PERKS.map((perk) => (
+              <li key={perk} className="flex gap-2.5">
+                <Check className="w-5 h-5 mt-0.5 text-good flex-shrink-0" aria-hidden="true" /> {perk}
+              </li>
             ))}
-          </div>
-
+          </ul>
+          {waiting > 0 && (
+            <p className="text-muted mt-6">{waiting} {waiting === 1 ? 'player is' : 'players are'} waiting.</p>
+          )}
         </div>
 
-      </div>
+        {submitted ? (
+          <div className="self-start bg-card border border-line rounded-xl p-6" role="status">
+            <CircleCheck className="w-9 h-9 text-good mb-3" />
+            <h2 className="text-2xl">You are on the list</h2>
+            <p className="text-muted mt-1.5">We will email {email} when FragBeats Pro opens.</p>
+            <Link to="/explore" className="btn mt-5">Explore clips</Link>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="self-start bg-card border border-line rounded-xl p-6 flex flex-col gap-4">
+            <div>
+              <label className="label" htmlFor="name">Your name</label>
+              <input id="name" required maxLength={80} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} className="field" />
+            </div>
+            <div>
+              <label className="label" htmlFor="email">Email</label>
+              <input id="email" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className="field" />
+            </div>
+            {error && <p className="text-danger" role="alert">{error}</p>}
+            <button type="submit" disabled={sending} className="btn btn-primary">{sending ? 'Joining…' : 'Join the waitlist'}</button>
+            <p className="text-muted text-sm">We only email you about FragBeats.</p>
+          </form>
+        )}
+      </main>
       <Footer />
     </div>
   )

@@ -1,32 +1,40 @@
 // src/pages/Feed.jsx
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import {
+  Bookmark, Check, Clapperboard, Heart, MessageCircle, Music, Play, Share2, Volume2, VolumeX, WifiOff,
+} from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { formatNum } from '../lib/format'
+import { countView, loadPeople, setBookmark, setFollow, setLike, shareOnWhatsApp } from '../lib/social'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useClipBeat } from '../context/MusicContext'
-import { countView, setBookmark, setFollow, setLike } from '../lib/social'
 import Avatar from '../components/Avatar'
+import Comments from '../components/Comments'
+import Empty from '../components/Empty'
+import Modal from '../components/Modal'
+import Navbar from '../components/Navbar'
 import SEO from '../components/SEO'
+import Verified from '../components/Verified'
 
 const PAGE_SIZE = 100
 
 async function loadFeed(userId) {
   const { data: clips, error } = await supabase
     .from('clips')
-    .select('*')
+    .select('*, comments(count)')
     .not('video_url', 'is', null)
     .order('created_at', { ascending: false })
     .limit(PAGE_SIZE)
 
   if (error) throw error
 
-  const creatorIds = [...new Set(clips.map((clip) => clip.user_id).filter(Boolean))]
   const mine = (table, column, owner) =>
     userId ? supabase.from(table).select(column).eq(owner, userId) : { data: [] }
 
-  const [profiles, likes, follows, bookmarks] = await Promise.all([
-    supabase.from('profiles').select('user_id, username, verified, avatar_url').in('user_id', creatorIds),
+  const [people, likes, follows, bookmarks] = await Promise.all([
+    loadPeople(clips.map((clip) => clip.user_id)),
     mine('clip_likes', 'clip_id', 'user_id'),
     mine('follows', 'following_id', 'follower_id'),
     mine('bookmarks', 'clip_id', 'user_id'),
@@ -35,8 +43,8 @@ async function loadFeed(userId) {
   const asMap = (rows, key) => Object.fromEntries((rows || []).map((row) => [row[key], true]))
 
   return {
-    clips,
-    creators: Object.fromEntries((profiles.data || []).map((row) => [row.user_id, row])),
+    clips: clips.map(({ comments, ...clip }) => ({ ...clip, comments: comments?.[0]?.count || 0 })),
+    creators: people,
     likes: asMap(likes.data, 'clip_id'),
     following: asMap(follows.data, 'following_id'),
     bookmarks: asMap(bookmarks.data, 'clip_id'),
@@ -61,6 +69,7 @@ function Feed() {
   const [following, setFollowing] = useState({})
   const [bookmarks, setBookmarks] = useState({})
   const [heartClip, setHeartClip] = useState(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
 
   const tapTimerRef = useRef(null)
   const videoRefs = useRef({})
@@ -145,11 +154,6 @@ function Feed() {
     }, 260)
   }
 
-  function goBack() {
-    if (window.history.state?.idx > 0) navigate(-1)
-    else navigate('/explore')
-  }
-
   function toggleSound() {
     const next = !soundOn
     setSoundOn(next)
@@ -196,14 +200,8 @@ function Feed() {
       return
     }
 
-    if (on) toast.success('Saved to your collection', { icon: '🔖' })
-    else toast.show('Removed from saved', { icon: '🗑️' })
-  }
-
-  function handleWhatsAppShare(clip) {
-    const url = `${window.location.origin}/clip/${clip.id}`
-    const text = `Check out this frag on FragBeats!\n"${clip.title}" - ${clip.game}\n${url}`
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
+    if (on) toast.success('Saved to your profile')
+    else toast.show('Removed from saved')
   }
 
   async function handleFollow(clip) {
@@ -221,267 +219,224 @@ function Feed() {
     if (on) toast.success(`Following @${getUsername(clip.user_id)}`)
   }
 
+  function setCommentCount(clipId, count) {
+    setClips((prev) => prev.map((item) => (item.id === clipId ? { ...item, comments: count } : item)))
+  }
+
+  function openComments() {
+    // The panel is already beside the video on a computer.
+    const input = document.querySelector('#feed-comments input')
+    if (input?.offsetParent) input.focus()
+    else setSheetOpen(true)
+  }
+
   const getUsername = (id) => creators[id]?.username || 'creator'
 
-  function handleCreatorClick(clip) {
-    const username = creators[clip.user_id]?.username
-    if (username) navigate(`/u/${username}`)
-  }
-
-  const gameColors = {
-    BGMI: '#00f5ff',
-    Valorant: '#bf00ff',
-    'Free Fire': '#ff6b35',
-    'COD Mobile': '#ff2d55',
-    'GTA V': '#ffd700',
-    Other: '#00f5ff',
-  }
-
-  if (status === 'loading') {
+  if (status !== 'ready' || clips.length === 0) {
     return (
-      <div className="keep-dark fixed inset-0 bg-black flex items-center justify-center">
-        <div className="text-center">
-          <div className="text-5xl mb-4 animate-bounce">🎮</div>
-          <p className="text-cyan-400 text-xs tracking-widest animate-pulse" style={{ fontFamily: 'monospace' }}>
-            LOADING FRAGS...
-          </p>
-        </div>
+      <div className="keep-dark min-h-screen bg-canvas flex items-center justify-center">
+        <SEO title="Feed" url="/feed" />
+        <Navbar />
+        {status === 'loading' && <p className="text-muted">Loading clips…</p>}
+        {status === 'error' && (
+          <Empty icon={WifiOff} title="The feed could not be loaded" text="Check your connection.">
+            <button
+              type="button"
+              onClick={() => { setStatus('loading'); setAttempt((value) => value + 1) }}
+              className="btn btn-primary"
+            >
+              Try again
+            </button>
+          </Empty>
+        )}
+        {status === 'ready' && (
+          <Empty icon={Clapperboard} title="No clips yet" text="Upload the first one.">
+            <Link to="/upload" className="btn btn-primary">Upload a clip</Link>
+          </Empty>
+        )}
       </div>
     )
   }
 
-  if (status === 'error') {
-    return (
-      <div className="keep-dark fixed inset-0 bg-black flex flex-col items-center justify-center gap-4 text-center px-8">
-        <p className="text-white text-sm">Could not load the feed. Check your connection.</p>
-        <button
-          type="button"
-          onClick={() => { setStatus('loading'); setAttempt((value) => value + 1) }}
-          className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-6 py-3 rounded-lg font-black text-sm tracking-widest"
-          style={{ fontFamily: 'monospace' }}
-        >
-          TRY AGAIN
-        </button>
-      </div>
-    )
-  }
+  const action = 'flex flex-col items-center gap-0.5 min-w-12 text-sm font-medium text-white'
+  const round = 'w-12 h-12 rounded-full bg-black/45 lg:bg-raised flex items-center justify-center'
 
   return (
-    <div className="keep-dark fixed inset-0 bg-black overflow-hidden">
-      <SEO
-        title="Feed"
-        description="Scroll through the latest gaming frags on FragBeats."
-        url="/feed"
-      />
+    <div className="keep-dark fixed inset-0 bg-canvas md:pt-16 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+      <SEO title="Feed" description="Watch the latest gaming clips on FragBeats." url="/feed" />
+      <Navbar bottomOnly />
 
-      <div
-        className="absolute top-0 left-0 right-0 z-50 flex items-center justify-between px-4 pt-4 pb-2"
-        style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,0.8), transparent)' }}
-      >
-        <button onClick={goBack} aria-label="Back" className="text-white text-xl w-11 h-11 flex items-center justify-center">
-          ←
-        </button>
-        <div className="font-black text-white tracking-widest text-sm" style={{ fontFamily: 'monospace' }}>
-          FRAGBEATS
-        </div>
-        <button onClick={() => navigate('/explore')} className="text-cyan-400 text-xs tracking-widest" style={{ fontFamily: 'monospace' }}>
-          EXPLORE
-        </button>
-      </div>
+      <div className="h-full lg:grid lg:grid-cols-[1fr_24rem]">
+        <div className="relative h-full min-h-0">
+          <div onScroll={handleScroll} className="no-scrollbar h-full overflow-y-scroll snap-y snap-mandatory">
+            {clips.map((clip, index) => {
+              const creator = creators[clip.user_id]
+              const near = Math.abs(index - currentIndex) <= 1
 
-      <button
-        type="button"
-        onClick={toggleSound}
-        className="absolute top-16 right-4 z-50 px-3 py-2 rounded-full bg-black/60 border border-white/20 text-white text-xs font-bold backdrop-blur-sm"
-        style={{ fontFamily: 'monospace' }}
-      >
-        {soundOn ? '🔊 SOUND ON' : '🔇 MUTED'}
-      </button>
-
-      <div onScroll={handleScroll} className="h-full overflow-y-scroll" style={{ scrollSnapType: 'y mandatory' }}>
-        {clips.length === 0 && (
-          <div className="flex items-center justify-center px-8 text-center" style={{ height: '100dvh', background: '#040810' }}>
-            <div>
-              <div className="text-5xl mb-4">🎮</div>
-              <p className="text-cyan-400 font-black text-xl tracking-widest mb-2" style={{ fontFamily: 'monospace' }}>
-                NO VIDEO CLIPS YET
-              </p>
-              <p className="text-slate-500 text-sm mb-6">Upload the first playable frag.</p>
-              <button
-                onClick={() => navigate('/upload')}
-                className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-6 py-3 rounded-lg font-black text-sm tracking-widest hover:brightness-110 transition-all"
-                style={{ fontFamily: 'monospace' }}
-              >
-                + UPLOAD YOUR FRAG
-              </button>
-            </div>
-          </div>
-        )}
-
-        {clips.map((clip, index) => (
-          <div key={clip.id} className="relative w-full flex items-center justify-center" style={{ height: '100dvh', scrollSnapAlign: 'start', background: '#000' }}>
-            <div className="w-full h-full" onClick={() => handleTap(clip)}>
-              {broken[clip.id] ? (
-                <div className="w-full h-full flex items-center justify-center text-slate-400 text-sm">
-                  This video could not be played.
-                </div>
-              ) : (
-                <video
-                  ref={(el) => { videoRefs.current[index] = el }}
-                  src={clip.video_url}
-                  poster={clip.thumbnail_url || undefined}
-                  loop
-                  muted
-                  playsInline
-                  preload={Math.abs(index - currentIndex) <= 1 ? 'auto' : 'none'}
-                  className="w-full h-full object-contain"
-                  onPlay={(event) => index === currentIndex && syncBeat(event.currentTarget)}
-                  onPause={(event) => index === currentIndex && syncBeat(event.currentTarget)}
-                  onError={() => setBroken((prev) => ({ ...prev, [clip.id]: true }))}
-                />
-              )}
-            </div>
-
-            {paused && index === currentIndex && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
-                <div className="w-20 h-20 rounded-full bg-black/60 text-white text-3xl flex items-center justify-center">▶</div>
-              </div>
-            )}
-
-            {heartClip === clip.id && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30">
-                <div className="text-8xl animate-ping" style={{ animationDuration: '0.6s' }}>❤️</div>
-              </div>
-            )}
-
-            <div
-              className="absolute inset-0 pointer-events-none"
-              style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.85) 0%, transparent 50%, rgba(0,0,0,0.3) 100%)' }}
-            />
-
-            <div className="absolute bottom-0 left-0 right-16 p-5 pointer-events-none">
-              <div
-                className="inline-block px-2 py-1 rounded text-xs font-black tracking-widest mb-2"
-                style={{
-                  background: `${gameColors[clip.game] || '#00f5ff'}33`,
-                  color: gameColors[clip.game] || '#00f5ff',
-                  fontFamily: 'monospace',
-                }}
-              >
-                {clip.game}
-              </div>
-
-              <h2 className="text-white font-black text-xl mb-1 leading-tight" style={{ fontFamily: 'monospace' }}>
-                {clip.title}
-              </h2>
-
-              <div className="flex items-center gap-2">
-                <button
-                  className="flex items-center gap-2 pointer-events-auto active:opacity-70 transition-opacity"
-                  onClick={() => handleCreatorClick(clip)}
-                >
-                  <Avatar url={creators[clip.user_id]?.avatar_url} name={getUsername(clip.user_id)} className="w-8 h-8 text-xs" />
-                  <span className="text-white text-sm font-bold">@{getUsername(clip.user_id)}</span>
-                  {creators[clip.user_id]?.verified && <span className="text-sm" title="Verified Creator">✅</span>}
-                </button>
-
-                {clip.user_id && userId !== clip.user_id && (
-                  <button
-                    onClick={() => handleFollow(clip)}
-                    className={`ml-1 px-3 py-1 rounded text-xs font-black tracking-widest pointer-events-auto transition-all duration-200 ${
-                      following[clip.user_id]
-                        ? 'border border-white/30 text-white/70'
-                        : 'bg-gradient-to-r from-cyan-400 to-purple-500 text-black'
-                    }`}
-                    style={{ fontFamily: 'monospace' }}
+              return (
+                <div key={clip.id} className="relative h-full snap-start snap-always lg:py-5 flex justify-center">
+                  <div
+                    className="relative h-full w-full lg:w-[min(100%-9rem,56rem)] lg:rounded-xl overflow-hidden bg-black"
+                    onClick={() => handleTap(clip)}
                   >
-                    {following[clip.user_id] ? 'Following' : '+ Follow'}
-                  </button>
-                )}
-              </div>
+                    {broken[clip.id] ? (
+                      <div className="w-full h-full flex items-center justify-center text-muted">
+                        This video could not be played.
+                      </div>
+                    ) : (
+                      <video
+                        ref={(el) => { videoRefs.current[index] = el }}
+                        src={clip.video_url}
+                        poster={clip.thumbnail_url || undefined}
+                        loop
+                        muted
+                        playsInline
+                        preload={near ? 'auto' : 'none'}
+                        className="w-full h-full object-contain"
+                        onPlay={(event) => index === currentIndex && syncBeat(event.currentTarget)}
+                        onPause={(event) => index === currentIndex && syncBeat(event.currentTarget)}
+                        onError={() => setBroken((prev) => ({ ...prev, [clip.id]: true }))}
+                      />
+                    )}
 
-              {clip.music && (
-                <div className="flex items-center gap-2 mt-2">
-                  <span className="text-lg">🎵</span>
-                  <span className="text-white/70 text-xs">{clip.music}</span>
+                    <div className="absolute inset-x-0 bottom-0 h-1/2 pointer-events-none bg-gradient-to-t from-black/85 to-transparent" />
+
+                    {paused && index === currentIndex && (
+                      <Play className="absolute inset-0 m-auto w-16 h-16 text-white/90 pointer-events-none" fill="currentColor" />
+                    )}
+                    {heartClip === clip.id && (
+                      <Heart
+                        className="absolute inset-0 m-auto w-24 h-24 text-like pointer-events-none animate-ping"
+                        fill="currentColor"
+                        style={{ animationDuration: '0.6s' }}
+                      />
+                    )}
+
+                    <div
+                      className="absolute left-0 bottom-0 right-20 lg:right-0 p-4 lg:p-5 text-white"
+                      onClick={(event) => event.target.closest('a, button') && event.stopPropagation()}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Link to={creator ? `/u/${creator.username}` : '#'} className="flex items-center gap-2.5 min-w-0">
+                          <Avatar url={creator?.avatar_url} name={getUsername(clip.user_id)} className="w-9 h-9 text-sm" />
+                          <span className="font-semibold truncate">
+                            @{getUsername(clip.user_id)} {creator?.verified && <Verified />}
+                          </span>
+                        </Link>
+                        {clip.user_id && userId !== clip.user_id && (
+                          <button
+                            type="button"
+                            onClick={() => handleFollow(clip)}
+                            className="min-h-9 px-3 rounded-lg border border-white/50 text-sm font-semibold hover:bg-white/15"
+                          >
+                            {following[clip.user_id] ? 'Following' : 'Follow'}
+                          </button>
+                        )}
+                      </div>
+                      <h2 className="text-xl mt-2.5 break-words">{clip.title}</h2>
+                      <p className="text-white/75 text-sm mt-1 flex flex-wrap items-center gap-x-3">
+                        <span>{clip.game}</span>
+                        <span>{formatNum(clip.views)} {clip.views === 1 ? 'view' : 'views'}</span>
+                        {clip.music && (
+                          <span className="flex items-center gap-1">
+                            <Music className="icon" /> {clip.music}
+                          </span>
+                        )}
+                      </p>
+                      {index === 0 && <p className="text-white/75 text-sm mt-1">Double tap to like, swipe up for more</p>}
+                    </div>
+                  </div>
+
+                  <div className="absolute right-2 bottom-4 lg:static lg:self-end lg:ml-4 lg:pb-2 flex flex-col items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleLike(clip)}
+                      aria-label={likes[clip.id] ? 'Unlike' : 'Like'}
+                      aria-pressed={Boolean(likes[clip.id])}
+                      className={action}
+                    >
+                      <span className={round}>
+                        <Heart
+                          className={`w-6 h-6 ${likes[clip.id] ? 'text-like' : ''}`}
+                          fill={likes[clip.id] ? 'currentColor' : 'none'}
+                        />
+                      </span>
+                      {formatNum(clip.likes)}
+                    </button>
+                    <button type="button" onClick={openComments} aria-label="Comments" className={action}>
+                      <span className={round}><MessageCircle className="w-6 h-6" /></span>
+                      {formatNum(clip.comments)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBookmark(clip)}
+                      aria-label={bookmarks[clip.id] ? 'Remove from saved' : 'Save'}
+                      aria-pressed={Boolean(bookmarks[clip.id])}
+                      className={action}
+                    >
+                      <span className={round}>
+                        <Bookmark className="w-6 h-6" fill={bookmarks[clip.id] ? 'currentColor' : 'none'} />
+                      </span>
+                      {bookmarks[clip.id] ? 'Saved' : 'Save'}
+                    </button>
+                    <button type="button" onClick={() => shareOnWhatsApp(clip)} aria-label="Share on WhatsApp" className={action}>
+                      <span className={round}><Share2 className="w-6 h-6" /></span>
+                      Share
+                    </button>
+                  </div>
                 </div>
-              )}
+              )
+            })}
 
-              <p className="text-white/60 text-xs mt-2">
-                Tap to pause · double tap to like{index === 0 && ' · swipe up for more'}
-              </p>
-            </div>
-
-            <div className="absolute right-3 bottom-24 flex flex-col items-center gap-5">
-              <button onClick={() => handleLike(clip)} aria-label={likes[clip.id] ? 'Unlike' : 'Like'} className="flex flex-col items-center gap-1 group">
-                <div
-                  className={`w-12 h-12 rounded-full flex items-center justify-center text-2xl transition-all duration-200 ${
-                    likes[clip.id] ? 'scale-110' : 'group-hover:scale-110'
-                  }`}
-                  style={{ background: likes[clip.id] ? 'rgba(255,107,157,0.2)' : 'rgba(255,255,255,0.1)' }}
-                >
-                  {likes[clip.id] ? '❤️' : '🤍'}
-                </div>
-                <span className="text-white text-xs font-bold">
-                  {clip.likes > 999 ? `${(clip.likes / 1000).toFixed(1)}K` : clip.likes || 0}
-                </span>
-              </button>
-
-              <button onClick={() => navigate(`/clip/${clip.id}`)} className="flex flex-col items-center gap-1 group">
-                <div className="w-12 h-12 rounded-full flex items-center justify-center text-2xl group-hover:scale-110 transition-all duration-200" style={{ background: 'rgba(255,255,255,0.1)' }}>
-                  💬
-                </div>
-                <span className="text-white text-xs font-bold">View</span>
-              </button>
-
-              <button onClick={() => handleBookmark(clip)} className="flex flex-col items-center gap-1 group">
-                <div
-                  className={`w-12 h-12 rounded-full flex items-center justify-center text-2xl transition-all duration-200 group-hover:scale-110`}
-                  style={{ background: bookmarks[clip.id] ? 'rgba(251,191,36,0.2)' : 'rgba(255,255,255,0.1)' }}
-                >
-                  {bookmarks[clip.id] ? '🔖' : '📌'}
-                </div>
-                <span className="text-white text-xs font-bold">Save</span>
-              </button>
-
-              <button onClick={() => handleWhatsAppShare(clip)} className="flex flex-col items-center gap-1 group">
-                <div className="w-12 h-12 rounded-full flex items-center justify-center text-2xl group-hover:scale-110 transition-all duration-200" style={{ background: 'rgba(37,211,102,0.15)' }}>
-                  📤
-                </div>
-                <span className="text-white text-xs font-bold">Share</span>
-              </button>
-
-              <div className="flex flex-col items-center gap-1">
-                <div className="w-12 h-12 rounded-full flex items-center justify-center text-2xl" style={{ background: 'rgba(255,255,255,0.1)' }}>
-                  👁
-                </div>
-                <span className="text-white text-xs font-bold">
-                  {clip.views > 999 ? `${(clip.views / 1000).toFixed(1)}K` : clip.views || 0}
-                </span>
-              </div>
+            <div className="h-full snap-start flex items-center justify-center">
+              <Empty icon={Check} title="You have seen every clip" text="Got a better one?">
+                <Link to="/upload" className="btn btn-primary">Upload a clip</Link>
+              </Empty>
             </div>
           </div>
-        ))}
 
-        {clips.length > 0 && (
-          <div className="flex items-center justify-center" style={{ height: '100dvh', background: '#040810' }}>
-            <div className="text-center">
-              <div className="text-5xl mb-4">🎮</div>
-              <p className="text-cyan-400 font-black text-xl tracking-widest mb-2" style={{ fontFamily: 'monospace' }}>
-                YOU'RE ALL CAUGHT UP
-              </p>
-              <p className="text-slate-500 text-sm mb-6">You've seen all the frags!</p>
-              <button
-                onClick={() => navigate('/upload')}
-                className="bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-6 py-3 rounded-lg font-black text-sm tracking-widest hover:brightness-110 transition-all"
-                style={{ fontFamily: 'monospace' }}
-              >
-                + UPLOAD YOUR FRAG
-              </button>
-            </div>
-          </div>
-        )}
+          <button
+            type="button"
+            onClick={toggleSound}
+            aria-label={soundOn ? 'Sound off' : 'Sound on'}
+            className="absolute top-3 right-3 lg:right-auto lg:left-4 lg:top-5 z-10 btn !bg-black/60 !border-white/25 text-white"
+          >
+            {soundOn ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+            {!soundOn && 'Tap for sound'}
+          </button>
+        </div>
+
+        <aside id="feed-comments" className="hidden lg:flex flex-col min-h-0 border-l border-line bg-card p-5">
+          {currentClip ? (
+            <>
+              <h2 className="text-xl">Comments</h2>
+              <div className="flex-1 min-h-0">
+                <Comments
+                  key={currentClip.id}
+                  clip={currentClip}
+                  from="/feed"
+                  fill
+                  onCount={(count) => setCommentCount(currentClip.id, count)}
+                />
+              </div>
+            </>
+          ) : null}
+        </aside>
       </div>
+
+      {sheetOpen && currentClip && (
+        <Modal title="Comments" onClose={() => setSheetOpen(false)} className="max-w-lg px-4 pt-3 !overflow-hidden">
+          <div className="h-[55dvh]">
+            <Comments
+              key={currentClip.id}
+              clip={currentClip}
+              from="/feed"
+              fill
+              onCount={(count) => setCommentCount(currentClip.id, count)}
+            />
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

@@ -21,9 +21,10 @@ No noise. No dancing. Just frags and vibes.
 - ▶ **Feed** — full-screen vertical feed, tap to pause, double tap to like
 - 🎵 **Music** — 8 original loops (`public/audio`) that play with the clip and in the mini player
 - 🎬 **Explore, Collections, Search** — filters, shelves by game, clips and creators
-- ❤️ **Likes, comments, saves, follows, reports**
+- ❤️ **Likes, comments with replies, saves, follows, reports**
 - 🔔 **Notifications** — live badge, optional alerts on the device
 - 📊 **Analytics and leaderboard**
+- 🔗 **Link previews** — a shared clip shows its own title and picture (`api/clip.js`)
 - 🌙 **Dark and light theme**
 - 📱 **PWA** — installable, opens offline
 
@@ -31,7 +32,7 @@ No noise. No dancing. Just frags and vibes.
 
 ## 🛠️ Tech stack
 
-React, Vite, Tailwind CSS, React Router, Supabase (auth, database, storage), Vercel.
+React, Vite, Tailwind CSS, React Router, Lucide icons, the Saira font, Supabase (auth, database, storage), Vercel.
 
 ---
 

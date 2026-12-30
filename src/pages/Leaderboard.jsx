@@ -1,34 +1,51 @@
 // src/pages/Leaderboard.jsx
 import { useState, useEffect } from 'react'
-import Navbar from '../components/Navbar'
-import Footer from '../components/Footer'
-import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
-import { formatNum } from '../lib/format'
-import SEO from '../components/SEO'
+import { Link } from 'react-router-dom'
+import { Trophy } from 'lucide-react'
 import Avatar from '../components/Avatar'
+import Empty from '../components/Empty'
+import Footer from '../components/Footer'
+import Navbar from '../components/Navbar'
+import SEO from '../components/SEO'
 import Thumb from '../components/Thumb'
+import Verified from '../components/Verified'
+import { formatNum } from '../lib/format'
+import { loadPeople } from '../lib/social'
+import { supabase } from '../lib/supabase'
 
 const TABS = ['Creators', 'Clips']
 
-const BADGES = ['👑', '🥈', '🥉']
-const RANK_COLORS = ['#fbbf24', '#94a3b8', '#fb923c']
-
-const gameColors = {
-  BGMI: '#00f5ff',
-  Valorant: '#bf00ff',
-  'Free Fire': '#ff6b35',
-  'COD Mobile': '#ff2d55',
-  'GTA V': '#ffd700',
-  Other: '#00f5ff',
+function Row({ rank, to, picture, title, text, value, unit }) {
+  const first = rank === 1
+  return (
+    <li>
+      <Link to={to} className="flex items-center gap-3 md:gap-5 py-3 hover:bg-card -mx-3 px-3 rounded-lg">
+        <span
+          className={`w-9 md:w-12 text-center tabular-nums ${first ? 'text-5xl text-accent' : rank <= 3 ? 'text-3xl' : 'text-xl text-muted'}`}
+          style={{ fontStretch: '70%', fontWeight: 700, lineHeight: 1 }}
+        >
+          {rank}
+        </span>
+        {picture}
+        <span className="flex-1 min-w-0">
+          <span className="block font-semibold truncate">{title}</span>
+          <span className="block text-muted text-sm truncate">{text}</span>
+        </span>
+        <span className="text-right">
+          <span className="block font-semibold tabular-nums">{formatNum(value)}</span>
+          <span className="block text-muted text-sm">{value === 1 ? unit : `${unit}s`}</span>
+        </span>
+      </Link>
+    </li>
+  )
 }
 
 function Leaderboard() {
   const [activeTab, setActiveTab] = useState('Creators')
   const [creators, setCreators] = useState([])
   const [clips, setClips] = useState([])
+  const [people, setPeople] = useState({})
   const [loading, setLoading] = useState(true)
-  const navigate = useNavigate()
 
   useEffect(() => {
     async function fetchLeaderboard() {
@@ -90,247 +107,70 @@ function Leaderboard() {
       return
     }
 
-    const uniqueIds = [...new Set((topClips || []).map((clip) => clip.user_id).filter(Boolean))]
-    let usernameMap = {}
-
-    if (uniqueIds.length > 0) {
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('user_id, username')
-        .in('user_id', uniqueIds)
-
-      ;(profiles || []).forEach((profile) => {
-        usernameMap[profile.user_id] = profile.username
-      })
-    }
-
-    setClips(
-      (topClips || []).map((clip) => ({
-        ...clip,
-        creatorUsername: usernameMap[clip.user_id] || 'creator',
-      }))
-    )
-
+    setPeople(await loadPeople((topClips || []).map((clip) => clip.user_id)))
+    setClips(topClips || [])
     setLoading(false)
     }
 
     fetchLeaderboard()
   }, [])
 
-  const topCreators = creators.slice(0, 3)
-  const topClips = clips.slice(0, 3)
-
-  if (loading) {
-    return (
-      <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
-        <Navbar />
-        <div className="max-w-3xl mx-auto px-5 md:px-8 pt-32">
-          <div className="flex flex-col gap-3">
-            {[1, 2, 3, 4, 5].map((item) => (
-              <div key={item} className="h-16 bg-[#0b1425] rounded-lg animate-pulse border border-cyan-500/10" />
-            ))}
-          </div>
-        </div>
-      </div>
-    )
-  }
+  const rows = activeTab === 'Creators' ? creators : clips
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
-      <SEO
-        title="Leaderboard"
-        description="Top gaming creators and clips on FragBeats."
-        url="/leaderboard"
-      />
+    <div className="min-h-screen">
+      <SEO title="Leaderboard" description="Top gaming creators and clips on FragBeats." url="/leaderboard" />
       <Navbar />
 
-      <div className="max-w-3xl mx-auto px-5 md:px-8 pt-32 pb-44 md:pb-24">
-        <p className="text-cyan-400 text-xs tracking-widest uppercase mb-3">// LEADERBOARD</p>
+      <main className="max-w-3xl mx-auto px-4 md:px-8 pt-24 pb-20">
+        <h1 className="text-4xl mb-5">Leaderboard</h1>
 
-        <h1 className="font-black text-4xl md:text-5xl text-white mb-2" style={{ fontFamily: 'monospace' }}>
-          Top of the Game 🏆
-        </h1>
-
-        <p className="text-slate-400 mb-8">The best creators and clips on FragBeats</p>
-
-        <div className="flex gap-3 mb-8">
+        <div className="flex gap-2 mb-5">
           {TABS.map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setActiveTab(tab)}
-              className={`px-5 py-2 rounded-lg text-xs font-bold tracking-widest transition-all duration-200 ${
-                activeTab === tab
-                  ? 'bg-gradient-to-r from-cyan-400 to-purple-500 text-black'
-                  : 'bg-[#0b1425] border border-cyan-500/20 text-slate-400 hover:border-cyan-400 hover:text-cyan-400'
-              }`}
-              style={{ fontFamily: 'monospace' }}
-            >
+            <button key={tab} type="button" onClick={() => setActiveTab(tab)} aria-pressed={activeTab === tab} className="chip">
               {tab}
             </button>
           ))}
         </div>
 
-        {activeTab === 'Creators' && topCreators.length > 0 && (
-          <div className="grid grid-cols-3 gap-3 md:gap-4 mb-8">
-            {topCreators.map((creator, index) => (
-              <button
-                key={creator.user_id}
-                type="button"
-                onClick={() => navigate(`/u/${creator.username}`)}
-                className={`bg-[#0b1425] border rounded-xl p-3 md:p-4 text-center transition-all duration-300 hover:brightness-110 ${
-                  index === 0
-                    ? 'border-yellow-400/40 -translate-y-2'
-                    : index === 1
-                    ? 'border-slate-400/40'
-                    : 'border-orange-400/40'
-                }`}
-              >
-                <div className="text-3xl mb-2">{BADGES[index]}</div>
-                <Avatar url={creator.avatar_url} name={creator.username} className="w-12 h-12 text-xl mx-auto mb-2" />
-                <div className="text-cyan-400 font-bold text-xs tracking-widest truncate">
-                  @{creator.username}
-                </div>
-                <div className="text-slate-500 text-xs mt-1">
-                  {formatNum(creator.followers)} {creator.followers === 1 ? 'follower' : 'followers'}
-                </div>
-              </button>
-            ))}
+        {loading ? (
+          <div className="flex flex-col gap-3 animate-pulse" aria-hidden="true">
+            {[1, 2, 3, 4, 5].map((item) => <div key={item} className="h-14 rounded-lg bg-card" />)}
           </div>
+        ) : rows.length === 0 ? (
+          <Empty icon={Trophy} title="Nobody here yet" text="Upload a clip and take first place.">
+            <Link to="/upload" className="btn btn-primary">Upload a clip</Link>
+          </Empty>
+        ) : (
+          <ol>
+            {activeTab === 'Creators'
+              ? creators.map((creator, index) => (
+                  <Row
+                    key={creator.user_id}
+                    rank={index + 1}
+                    to={`/u/${creator.username}`}
+                    picture={<Avatar url={creator.avatar_url} name={creator.username} className="w-11 h-11 text-lg" />}
+                    title={<>@{creator.username} {creator.verified && <Verified />}</>}
+                    text={`${creator.clips} ${creator.clips === 1 ? 'clip' : 'clips'}, ${formatNum(creator.views)} views`}
+                    value={creator.followers}
+                    unit="follower"
+                  />
+                ))
+              : clips.map((clip, index) => (
+                  <Row
+                    key={clip.id}
+                    rank={index + 1}
+                    to={`/clip/${clip.id}`}
+                    picture={<span className="w-20 aspect-video rounded overflow-hidden bg-raised flex-shrink-0"><Thumb clip={clip} /></span>}
+                    title={clip.title || 'Untitled clip'}
+                    text={`@${people[clip.user_id]?.username || 'player'}, ${clip.game || 'Other'}`}
+                    value={clip.views || 0}
+                    unit="view"
+                  />
+                ))}
+          </ol>
         )}
-
-        {activeTab === 'Clips' && topClips.length > 0 && (
-          <div className="grid grid-cols-3 gap-3 md:gap-4 mb-8">
-            {topClips.map((clip, index) => (
-              <button
-                key={clip.id}
-                type="button"
-                onClick={() => navigate(`/clip/${clip.id}`)}
-                className={`bg-[#0b1425] border rounded-xl p-3 md:p-4 text-center cursor-pointer transition-all duration-300 hover:brightness-110 ${
-                  index === 0
-                    ? 'border-yellow-400/40 -translate-y-2'
-                    : index === 1
-                    ? 'border-slate-400/40'
-                    : 'border-orange-400/40'
-                }`}
-              >
-                <div className="text-3xl mb-2">{BADGES[index]}</div>
-                <div className="h-16 rounded-lg overflow-hidden mb-2 bg-black/30 flex items-center justify-center">
-                  <Thumb clip={clip} className="text-2xl" />
-                </div>
-                <div className="text-white font-bold text-xs truncate">{clip.title}</div>
-                <div className="text-slate-500 text-xs mt-1">👁 {formatNum(clip.views)}</div>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="flex flex-col gap-3">
-          {activeTab === 'Creators' && creators.length === 0 && (
-            <div className="text-center py-20">
-              <div className="text-5xl mb-4">🏆</div>
-              <p className="text-slate-400">No creators yet. Be the first!</p>
-            </div>
-          )}
-
-          {activeTab === 'Creators' && creators.map((creator, index) => (
-            <button
-              key={creator.user_id}
-              type="button"
-              onClick={() => navigate(`/u/${creator.username}`)}
-              className={`flex items-center gap-4 p-4 rounded-lg border transition-all duration-200 hover:border-cyan-400/30 text-left ${
-                index < 3 ? 'bg-cyan-500/5 border-cyan-500/20' : 'bg-[#0b1425] border-cyan-500/10'
-              }`}
-            >
-              <div
-                className="w-8 text-center font-black text-sm flex-shrink-0"
-                style={{ fontFamily: 'monospace', color: index < 3 ? RANK_COLORS[index] : '#475569' }}
-              >
-                {index < 3 ? BADGES[index] : `#${index + 1}`}
-              </div>
-
-              <Avatar url={creator.avatar_url} name={creator.username} />
-
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1 text-cyan-400 font-bold text-sm truncate">
-                  @{creator.username}
-                  {creator.verified && <span title="Verified Creator">✅</span>}
-                </div>
-                <div className="text-slate-500 text-xs mt-0.5 truncate">
-                  {creator.bio || 'FragBeats Creator'} • {creator.clips} clips
-                </div>
-              </div>
-
-              <div className="text-right hidden sm:block">
-                <div className="text-white text-xs font-bold">{formatNum(creator.views)}</div>
-                <div className="text-slate-600 text-xs">total views</div>
-              </div>
-
-              <div className="text-right">
-                <div className="text-white text-xs font-bold">{formatNum(creator.followers)}</div>
-                <div className="text-slate-600 text-xs">followers</div>
-              </div>
-            </button>
-          ))}
-
-          {activeTab === 'Clips' && clips.length === 0 && (
-            <div className="text-center py-20">
-              <div className="text-5xl mb-4">🎮</div>
-              <p className="text-slate-400">No clips yet. Upload the first one!</p>
-              <button
-                type="button"
-                onClick={() => navigate('/upload')}
-                className="mt-4 bg-gradient-to-r from-cyan-400 to-purple-500 text-black px-6 py-2 rounded font-black text-xs tracking-widest"
-                style={{ fontFamily: 'monospace' }}
-              >
-                UPLOAD CLIP
-              </button>
-            </div>
-          )}
-
-          {activeTab === 'Clips' && clips.map((clip, index) => {
-            const color = clip.color || gameColors[clip.game] || '#00f5ff'
-
-            return (
-              <button
-                key={clip.id}
-                type="button"
-                onClick={() => navigate(`/clip/${clip.id}`)}
-                className={`flex items-center gap-4 p-4 rounded-lg border transition-all duration-200 hover:border-cyan-400/30 cursor-pointer text-left ${
-                  index < 3 ? 'bg-cyan-500/5 border-cyan-500/20' : 'bg-[#0b1425] border-cyan-500/10'
-                }`}
-              >
-                <div
-                  className="w-8 text-center font-black text-sm flex-shrink-0"
-                  style={{ fontFamily: 'monospace', color: index < 3 ? RANK_COLORS[index] : '#475569' }}
-                >
-                  {index < 3 ? BADGES[index] : `#${index + 1}`}
-                </div>
-
-                <div
-                  className="w-12 h-12 rounded-lg flex items-center justify-center text-xl flex-shrink-0 overflow-hidden"
-                  style={{ background: `${color}22` }}
-                >
-                  <Thumb clip={clip} className="text-2xl" />
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="text-white font-bold text-sm truncate">{clip.title}</div>
-                  <div className="text-slate-500 text-xs mt-0.5 truncate">
-                    @{clip.creatorUsername} • <span style={{ color }}>{clip.game || 'Other'}</span>
-                  </div>
-                </div>
-
-                <div className="text-right flex-shrink-0">
-                  <div className="text-white text-xs font-bold">👁 {formatNum(clip.views)}</div>
-                  <div className="text-slate-600 text-xs">❤️ {formatNum(clip.likes)}</div>
-                </div>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
+      </main>
       <Footer />
     </div>
   )

@@ -1,5 +1,6 @@
-// Picks a picture from the video, skipping black frames.
-export function makeThumbnail(file) {
+// Picks a picture from the video, skipping black frames, and reads its length:
+// { picture, duration }. Either can be null.
+export function readVideo(file) {
   return new Promise((resolve) => {
     const video = document.createElement('video')
     const url = URL.createObjectURL(file)
@@ -12,8 +13,9 @@ export function makeThumbnail(file) {
       if (done) return
       done = true
       clearTimeout(timer)
+      const duration = Number.isFinite(video.duration) ? Math.round(video.duration) : null
       URL.revokeObjectURL(url)
-      resolve(blob)
+      resolve({ picture: blob, duration })
     }
     const save = () => canvas.toBlob(finish, 'image/jpeg', 0.82)
     const next = () => {

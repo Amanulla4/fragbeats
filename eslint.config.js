@@ -23,12 +23,16 @@ export default defineConfig([
       },
     },
     rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^[A-Z]' }],
     },
   },
   {
     // A context file holds its provider and its hook.
     files: ['src/context/**'],
     rules: { 'react-refresh/only-export-components': 'off' },
+  },
+  {
+    files: ['api/**'],
+    languageOptions: { globals: globals.node },
   },
 ])

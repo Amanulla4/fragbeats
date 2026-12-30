@@ -1,7 +1,8 @@
+// src/pages/Terms.jsx
 import { useSearchParams } from 'react-router-dom'
-import SEO from '../components/SEO'
-import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import Navbar from '../components/Navbar'
+import SEO from '../components/SEO'
 
 const TABS = ['Terms of Service', 'Privacy Policy']
 
@@ -81,56 +82,29 @@ function Terms() {
   const setActiveTab = (tab) => setParams(tab === TABS[1] ? { tab: 'privacy' } : {}, { replace: true })
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
+    <div className="min-h-screen">
       <SEO title={activeTab} url="/terms" />
       <Navbar />
 
-      <div className="max-w-3xl mx-auto px-8 pt-32 pb-16">
-
-        {/* Header */}
-        <p className="text-cyan-400 text-xs tracking-widest uppercase mb-3">// LEGAL</p>
-        <h1 className="font-black text-4xl text-white mb-2" style={{ fontFamily: 'monospace' }}>
-          Legal Stuff 📋
-        </h1>
-        <p className="text-slate-400 mb-8">Last updated: January 2025</p>
-
-        {/* Tabs */}
-        <div className="flex gap-3 mb-8">
-          {TABS.map(tab => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-5 py-2 rounded-lg text-xs font-bold tracking-widest transition-all duration-200 ${activeTab === tab
-                ? 'bg-gradient-to-r from-cyan-400 to-purple-500 text-black'
-                : 'bg-[#0b1425] border border-cyan-500/20 text-slate-400 hover:border-cyan-400 hover:text-cyan-400'}`}
-              style={{ fontFamily: 'monospace' }}
-            >
+      <main className="max-w-2xl mx-auto px-4 md:px-8 pt-24 pb-20">
+        <div className="flex gap-2 mb-8">
+          {TABS.map((tab) => (
+            <button key={tab} type="button" onClick={() => setActiveTab(tab)} aria-pressed={activeTab === tab} className="chip">
               {tab}
             </button>
           ))}
         </div>
 
-        {/* Content */}
-        <div className="flex flex-col gap-4">
-          {(activeTab === 'Terms of Service' ? TERMS : PRIVACY).map((section, i) => (
-            <div key={i} className="bg-[#0b1425] border border-cyan-500/10 rounded-xl p-6 hover:border-cyan-400/20 transition-all duration-300">
-              <h3 className="font-black text-white text-sm tracking-widest mb-3" style={{ fontFamily: 'monospace' }}>
-                {section.title}
-              </h3>
-              <p className="text-slate-400 text-sm leading-relaxed">{section.content}</p>
-            </div>
-          ))}
-        </div>
+        <h1 className="text-4xl">{activeTab}</h1>
+        <p className="text-muted mt-2">Last updated: January 2025</p>
 
-        {/* Footer note */}
-        <div className="mt-8 p-4 bg-cyan-500/5 border border-cyan-500/20 rounded-xl text-center">
-          <p className="text-slate-400 text-sm">
-            Questions? Contact us at{' '}
-            <span className="text-cyan-400 font-bold">amanpathan221@gmail.com</span>
-          </p>
-        </div>
-
-      </div>
+        {(activeTab === TABS[0] ? TERMS : PRIVACY).map((section) => (
+          <section key={section.title} className="mt-7">
+            <h2 className="text-xl mb-1.5">{section.title}</h2>
+            <p className="leading-relaxed">{section.content}</p>
+          </section>
+        ))}
+      </main>
       <Footer />
     </div>
   )

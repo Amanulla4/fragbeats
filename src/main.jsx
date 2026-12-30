@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { HelmetProvider } from 'react-helmet-async'
 import './index.css'
 import App from './App.jsx'
+import { watchForUpdates } from './lib/update'
 import { AuthProvider } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { NotificationProvider } from './context/NotificationContext'
@@ -35,6 +36,8 @@ createRoot(document.getElementById('root')).render(
     </HelmetProvider>
   </StrictMode>
 )
+
+watchForUpdates()
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

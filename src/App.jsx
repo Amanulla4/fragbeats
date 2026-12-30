@@ -1,5 +1,5 @@
 // src/App.jsx
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 
 import Home from './pages/Home'
@@ -8,6 +8,7 @@ import MusicPlayer from './components/MusicPlayer'
 import PageLoader from './components/PageLoader'
 import ScrollToTop from './components/ScrollToTop'
 import { useAuth } from './context/AuthContext'
+import { updateIfWaiting } from './lib/update'
 
 const Auth = lazy(() => import('./pages/Auth'))
 const Explore = lazy(() => import('./pages/Explore'))
@@ -69,6 +70,8 @@ const guarded = (page) => <OnboardingGuard>{page}</OnboardingGuard>
 
 function AppRoutes() {
   const { pathname } = useLocation()
+
+  useEffect(() => updateIfWaiting(), [pathname])
 
   return (
     <>

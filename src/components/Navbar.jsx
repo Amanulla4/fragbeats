@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  BarChart3, Bell, Compass, FolderOpen, LogIn, LogOut, Menu, Moon, Music, Play, Plus, Search,
+  BarChart3, Bell, Compass, FolderOpen, HandCoins, LogIn, LogOut, Menu, Moon, Music, Play, Plus, Search,
   Settings, Shield, Sun, Swords, Trophy, User,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -31,6 +31,7 @@ const LINKS = [
 const ACCOUNT = [
   { icon: User, label: 'Profile', path: '/profile' },
   { icon: BarChart3, label: 'Analytics', path: '/analytics' },
+  { icon: HandCoins, label: 'ClipCash', path: '/clipcash' },
   { icon: Settings, label: 'Settings', path: '/settings' },
 ]
 

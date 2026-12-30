@@ -46,7 +46,6 @@ const PLANS = [
       'Featured on leaderboard',
       'Early access to features',
       '4K quality uploads',
-      'Monetization access',
       'Dedicated support',
       'Collab opportunities',
     ],

@@ -1,7 +1,7 @@
 // src/pages/Notifications.jsx
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Bell, Flag, Heart, MessageCircle, Shield, Swords, Trophy, UserPlus, WifiOff } from 'lucide-react'
+import { Bell, Flag, HandCoins, Heart, MessageCircle, Shield, Swords, Trophy, UserPlus, WifiOff } from 'lucide-react'
 import AlertsPrompt from '../components/AlertsPrompt'
 import Avatar from '../components/Avatar'
 import Empty from '../components/Empty'
@@ -21,7 +21,7 @@ const FILTERS = [
   { name: 'Follows', type: 'follow', empty: 'Nobody follows you yet.' },
 ]
 
-const ICONS = { like: Heart, comment: MessageCircle, follow: UserPlus, report: Flag, removed: Shield, winner: Trophy, challenge: Swords }
+const ICONS = { like: Heart, comment: MessageCircle, follow: UserPlus, report: Flag, removed: Shield, winner: Trophy, challenge: Swords, support: HandCoins, thanks: HandCoins, clipcash: HandCoins }
 
 function Notifications() {
   const { user } = useAuth()
@@ -73,6 +73,7 @@ function Notifications() {
   function openNotification(notification) {
     const username = people[notification.from_user_id]?.username
     if (notification.type === 'report') navigate('/admin')
+    else if (['support', 'clipcash'].includes(notification.type)) navigate('/clipcash')
     else if (notification.clip_id) navigate(`/clip/${notification.clip_id}`)
     else if (username) navigate(`/u/${username}`)
   }

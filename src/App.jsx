@@ -32,6 +32,7 @@ const Feed = lazy(() => import('./pages/Feed'))
 const Collections = lazy(() => import('./pages/Collections'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
 const Challenge = lazy(() => import('./pages/Challenge'))
+const ClipCash = lazy(() => import('./pages/ClipCash'))
 const Admin = lazy(() => import('./pages/Admin'))
 const Onboarding = lazy(() => import('./pages/Onboarding'))
 
@@ -96,6 +97,7 @@ function AppRoutes() {
           <Route path="/notifications" element={guarded(<Notifications />)} />
           <Route path="/analytics" element={guarded(<Analytics />)} />
           <Route path="/settings" element={guarded(<Settings />)} />
+          <Route path="/clipcash" element={guarded(<ClipCash />)} />
           <Route path="/admin" element={guarded(<Admin />)} />
           <Route path="/about" element={<About />} />
           <Route path="/pricing" element={<Pricing />} />

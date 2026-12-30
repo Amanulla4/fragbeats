@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Copy, Flag, Lock, Mail, Trash2, Users, WifiOff } from 'lucide-react'
 import AdminChallenges from '../components/AdminChallenges'
+import AdminClipCash from '../components/AdminClipCash'
 import Empty from '../components/Empty'
 import Footer from '../components/Footer'
 import Modal from '../components/Modal'
@@ -16,6 +17,7 @@ import { supabase } from '../lib/supabase'
 const TABS = [
   { key: 'reports', name: 'Reports' },
   { key: 'challenges', name: 'Challenges' },
+  { key: 'clipcash', name: 'ClipCash' },
   { key: 'messages', name: 'Messages' },
   { key: 'waitlist', name: 'Waitlist' },
 ]
@@ -149,6 +151,7 @@ function Admin() {
             )}
 
             {data && tab === 'challenges' && <AdminChallenges />}
+            {data && tab === 'clipcash' && <AdminClipCash />}
 
             {data && tab === 'messages' && (
               data.messages.length === 0 ? (

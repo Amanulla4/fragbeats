@@ -1,7 +1,7 @@
 // src/pages/ClipDetail.jsx
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Bookmark, Flag, Heart, Music, Share2, Swords, Trash2, Trophy, VideoOff } from 'lucide-react'
+import { Bookmark, Flag, HandCoins, Heart, Music, Share2, Swords, Trash2, Trophy, VideoOff } from 'lucide-react'
 import Avatar from '../components/Avatar'
 import ClipCard from '../components/ClipCard'
 import Comments from '../components/Comments'
@@ -12,10 +12,13 @@ import RemoveClipModal from '../components/RemoveClipModal'
 import ReportModal from '../components/ReportModal'
 import SEO from '../components/SEO'
 import ShareModal from '../components/ShareModal'
+import Supporters from '../components/Supporters'
+import SupportModal from '../components/SupportModal'
 import Verified from '../components/Verified'
 import { useAuth } from '../context/AuthContext'
 import { useClipBeat } from '../context/MusicContext'
 import { useToast } from '../context/ToastContext'
+import { loadSupport } from '../lib/clipcash'
 import { countView, setBookmark, setFollow, setLike } from '../lib/social'
 import { supabase } from '../lib/supabase'
 
@@ -36,6 +39,20 @@ function ClipDetail() {
   const [likeCount, setLikeCount] = useState(0)
   const [busy, setBusy] = useState(false)
 
+  const [support, setSupport] = useState({ open: false, supporters: [] })
+  const [supportOpen, setSupportOpen] = useState(false)
+  const userId = user?.id
+
+  useEffect(() => {
+    let active = true
+    loadSupport(id)
+      .then((data) => active && data && setSupport(data))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [id, userId])
+
   const [following, setFollowing] = useState(false)
   const [followerCount, setFollowerCount] = useState(0)
 
@@ -44,7 +61,6 @@ function ClipDetail() {
   const [reportOpen, setReportOpen] = useState(false)
   const [removeOpen, setRemoveOpen] = useState(false)
 
-  const userId = user?.id
   const creatorId = clip?.user_id
   const syncBeat = useClipBeat(clip?.music)
 
@@ -282,6 +298,15 @@ function ClipDetail() {
               <button type="button" onClick={() => setShareOpen(true)} className="btn">
                 <Share2 className="w-5 h-5" /> Share
               </button>
+              {support.open && (
+                <button
+                  type="button"
+                  onClick={() => (user ? setSupportOpen(true) : navigate('/auth', { state: { from: `/clip/${id}` } }))}
+                  className="btn"
+                >
+                  <HandCoins className="w-5 h-5 text-accent" /> Support
+                </button>
+              )}
               {!isOwnClip && (
                 <button type="button" onClick={() => setReportOpen(true)} className="btn md:ml-auto">
                   <Flag className="w-5 h-5" /> Report
@@ -315,6 +340,8 @@ function ClipDetail() {
               )}
             </div>
 
+            <Supporters supporters={support.supporters} />
+
             <section>
               <h2 className="text-2xl mb-4">Comments</h2>
               <Comments clip={clip} />
@@ -340,6 +367,7 @@ function ClipDetail() {
 
       {shareOpen && <ShareModal clip={clip} onClose={() => setShareOpen(false)} />}
       {reportOpen && <ReportModal clip={clip} onClose={() => setReportOpen(false)} />}
+      {supportOpen && <SupportModal clip={clip} creatorName={creatorName} onClose={() => setSupportOpen(false)} />}
       {removeOpen && (
         <RemoveClipModal clip={clip} onClose={() => setRemoveOpen(false)} onRemoved={() => navigate('/explore', { replace: true })} />
       )}

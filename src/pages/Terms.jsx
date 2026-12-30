@@ -28,15 +28,19 @@ const TERMS = [
     content: 'FragBeats Pro and Creator plans are billed monthly or yearly. You may cancel your subscription at any time. Refunds are provided within 7 days of purchase if you are not satisfied.'
   },
   {
-    title: '6. Termination',
+    title: '6. ClipCash',
+    content: 'With ClipCash, fans can pay a creator directly with UPI. The payment is only between the fan and the creator. FragBeats does not receive, hold or check the money, takes no fee, and cannot refund it. Support is voluntary and buys nothing in return. Creators must be 18 or older, use their own UPI ID, and confirm payments honestly. We may switch ClipCash off for an account that misuses it.'
+  },
+  {
+    title: '7. Termination',
     content: 'FragBeats reserves the right to terminate or suspend accounts that violate these terms. Users may also delete their accounts at any time through the Settings page.'
   },
   {
-    title: '7. Changes to Terms',
+    title: '8. Changes to Terms',
     content: 'FragBeats may update these terms at any time. We will notify users of significant changes via email. Continued use of the platform after changes constitutes acceptance of the new terms.'
   },
   {
-    title: '8. Contact',
+    title: '9. Contact',
     content: 'For questions about these terms, please contact us at amanpathan221@gmail.com or visit our About page.'
   },
 ]
@@ -44,7 +48,7 @@ const TERMS = [
 const PRIVACY = [
   {
     title: '1. Information We Collect',
-    content: 'We collect information you provide when creating an account (name, email), content you upload (clips, music preferences), and usage data (pages visited, features used) to improve our service. If you turn on alerts, we store the notification address of your device. It is deleted when you turn alerts off, log out or delete your account.'
+    content: 'We collect information you provide when creating an account (name, email), content you upload (clips, music preferences), and usage data (pages visited, features used) to improve our service. If you turn on alerts, we store the notification address of your device. It is deleted when you turn alerts off, log out or delete your account. If you turn on ClipCash, we store your UPI ID and the name you enter. Logged-in users who tap Support on your clips can see them. They are deleted when you delete your UPI ID or your account. We also store the amounts and messages that fans report.'
   },
   {
     title: '2. How We Use Your Information',

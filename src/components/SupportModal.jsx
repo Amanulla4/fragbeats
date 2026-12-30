@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
 import { Copy, Download } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { AMOUNTS, MAX_AMOUNT, qrPicture, rupees, upiLink } from '../lib/clipcash'
+import { AMOUNTS, MAX_AMOUNT, forgetSupport, qrPicture, rememberSupport, rupees, upiLink } from '../lib/clipcash'
 import { supabase } from '../lib/supabase'
 import Modal from './Modal'
 
-// Three steps: how much, pay in a UPI app, tell the creator.
-function SupportModal({ clip, creatorName, onClose }) {
+// Three steps: how much, pay in a UPI app, tell the creator. With paidAmount it
+// starts at the last step, for a fan who comes back from the UPI app.
+function SupportModal({ clipId, creatorName, paidAmount, onClose }) {
+  const { user } = useAuth()
   const toast = useToast()
   const [details, setDetails] = useState(null)
   const [failed, setFailed] = useState(false)
-  const [step, setStep] = useState('amount')
-  const [amount, setAmount] = useState('20')
+  const [step, setStep] = useState(paidAmount ? 'tell' : 'amount')
+  const [amount, setAmount] = useState(String(paidAmount || 20))
   const [picture, setPicture] = useState(null)
   const [message, setMessage] = useState('')
   const [hidden, setHidden] = useState(false)
@@ -19,23 +22,44 @@ function SupportModal({ clip, creatorName, onClose }) {
 
   useEffect(() => {
     let active = true
-    supabase.rpc('get_support_details', { p_clip: clip.id }).then(({ data, error }) => {
+    supabase.rpc('get_support_details', { p_clip: clipId }).then(({ data, error }) => {
       if (!active) return
       setDetails(data)
       setFailed(Boolean(error))
+      if (data?.waiting) forgetSupport()
     })
     return () => {
       active = false
     }
-  }, [clip.id])
+  }, [clipId])
+
+  // Back from the UPI app: ask right away, so nobody forgets the last step.
+  useEffect(() => {
+    if (step !== 'pay') return
+    const onReturn = () => document.visibilityState === 'visible' && setStep('tell')
+    document.addEventListener('visibilitychange', onReturn)
+    return () => document.removeEventListener('visibilitychange', onReturn)
+  }, [step])
 
   const value = Number(amount)
   const valid = Number.isInteger(value) && value >= 1 && value <= MAX_AMOUNT
 
   async function showQr(event) {
-    event.preventDefault()
+    event?.preventDefault()
     setPicture(await qrPicture(upiLink(details, value)))
+    rememberSupport({ userId: user.id, clipId, creatorName, amount: value })
     setStep('pay')
+  }
+
+  function didNotPay() {
+    forgetSupport()
+    onClose()
+  }
+
+  // Closing the QR code still asks once: the fan may have paid with another phone.
+  function close() {
+    if (step === 'pay') setStep('tell')
+    else onClose()
   }
 
   async function copyId() {
@@ -51,19 +75,21 @@ function SupportModal({ clip, creatorName, onClose }) {
     event.preventDefault()
     setBusy(true)
     const { error } = await supabase.rpc('claim_support', {
-      p_clip: clip.id, p_amount: value, p_message: message, p_hidden: hidden,
+      p_clip: clipId, p_amount: value, p_message: message, p_hidden: hidden,
     })
     setBusy(false)
 
-    if (!error) setStep('done')
-    else if (error.message === 'Too many today') toast.error('You sent many today. Try again tomorrow.')
+    if (!error) {
+      forgetSupport()
+      setStep('done')
+    } else if (error.message === 'Too many today') toast.error('You sent many today. Try again tomorrow.')
     else toast.error('Could not tell the creator. Try again.')
   }
 
-  const title = step === 'done' ? 'Thank you' : `Support @${creatorName}`
+  const title = step === 'done' ? 'Thank you' : step === 'tell' ? `Did you pay ${rupees(value)}?` : `Support @${creatorName}`
 
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} onClose={close}>
       {failed && <p className="text-muted">Support is not open right now. Close this and try again.</p>}
       {!failed && !details && <p className="text-muted">Loading…</p>}
 
@@ -134,10 +160,10 @@ function SupportModal({ clip, creatorName, onClose }) {
         </div>
       )}
 
-      {step === 'tell' && (
+      {details && !details.waiting && step === 'tell' && (
         <form onSubmit={tell}>
           <p className="text-muted mb-4">
-            @{creatorName} checks their UPI app and confirms your {rupees(value)}. Then your name shows on this clip, without the amount.
+            Last step: tell @{creatorName}, or they will not know it was you. When they confirm it, your name shows on the clip, without the amount.
           </p>
           <label className="label" htmlFor="support-message">Message (optional)</label>
           <input
@@ -157,11 +183,12 @@ function SupportModal({ clip, creatorName, onClose }) {
             />
             <span>Hide my name on the clip. Only @{creatorName} sees it.</span>
           </label>
-          <div className="flex gap-3 mt-5">
-            <button type="button" onClick={() => setStep('pay')} className="btn">Back</button>
-            <button type="submit" disabled={busy} className="btn btn-primary flex-1">
-              {busy ? 'Sending…' : 'Tell the creator'}
-            </button>
+          <button type="submit" disabled={busy} className="btn btn-primary w-full mt-5">
+            {busy ? 'Sending…' : `Yes, I paid ${rupees(value)}`}
+          </button>
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            <button type="button" onClick={() => showQr()} className="btn">Show QR again</button>
+            <button type="button" onClick={didNotPay} className="btn">I did not pay</button>
           </div>
         </form>
       )}
@@ -171,7 +198,7 @@ function SupportModal({ clip, creatorName, onClose }) {
           <p className="text-muted">
             @{creatorName} got your message. You see it in your activity when they have checked the payment.
           </p>
-          <button type="button" onClick={onClose} className="btn btn-primary w-full mt-5">Back to the clip</button>
+          <button type="button" onClick={onClose} className="btn btn-primary w-full mt-5">Close</button>
         </>
       )}
     </Modal>

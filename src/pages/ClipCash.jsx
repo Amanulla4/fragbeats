@@ -166,6 +166,9 @@ function ClipCash() {
     // State is only set after the answer arrives.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load()
+    const onReturn = () => document.visibilityState === 'visible' && load()
+    document.addEventListener('visibilitychange', onReturn)
+    return () => document.removeEventListener('visibilitychange', onReturn)
   }, [load])
 
   async function run(name, args, done) {
@@ -265,6 +268,11 @@ function ClipCash() {
               <h2 className="text-2xl">Your support</h2>
               <p className="mt-1 mb-6"><span className="text-4xl font-bold tabular-nums">{rupees(data.total)}</span> <span className="text-muted">confirmed by you</span></p>
               <Weeks weeks={data.weeks} />
+              {waiting.length === 0 && (
+                <p className="text-muted mt-6">
+                  Money arrived but nothing shows here? FragBeats cannot see your bank. Ask the fan to open your clip, tap Support and then "I paid". They do not pay again.
+                </p>
+              )}
             </section>
 
             {data.clips.length > 0 && (

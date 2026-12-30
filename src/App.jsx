@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import Home from './pages/Home'
 import ErrorBoundary from './components/ErrorBoundary'
 import MusicPlayer from './components/MusicPlayer'
+import PaidQuestion from './components/PaidQuestion'
 import PageLoader from './components/PageLoader'
 import ScrollToTop from './components/ScrollToTop'
 import { useAuth } from './context/AuthContext'
@@ -109,6 +110,7 @@ function AppRoutes() {
       </Suspense>
 
       {pathname !== '/feed' && <MusicPlayer />}
+      <PaidQuestion />
     </>
   )
 }

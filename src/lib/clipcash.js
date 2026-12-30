@@ -21,6 +21,36 @@ export async function loadSupport(clipId) {
   return data
 }
 
+// A payment that was started but not told to the creator yet. The phone may
+// close the page while the fan is in the UPI app, so it is kept on the device.
+const STARTED = 'fragbeats-support-started'
+const KEEP_FOR = 24 * 60 * 60 * 1000
+
+export function startedSupport(userId) {
+  try {
+    const started = JSON.parse(localStorage.getItem(STARTED))
+    return started?.userId === userId && Date.now() - started.at < KEEP_FOR ? started : null
+  } catch {
+    return null
+  }
+}
+
+export function rememberSupport(started) {
+  try {
+    localStorage.setItem(STARTED, JSON.stringify({ ...started, at: Date.now() }))
+  } catch {
+    // Private mode: the open window still asks.
+  }
+}
+
+export function forgetSupport() {
+  try {
+    localStorage.removeItem(STARTED)
+  } catch {
+    // Nothing was kept.
+  }
+}
+
 // The QR code as a picture that a UPI app can open from the gallery.
 export async function qrPicture(link) {
   const { encode } = await import('uqr')

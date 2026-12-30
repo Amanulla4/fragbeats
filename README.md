@@ -17,7 +17,7 @@ No noise. No dancing. Just frags and vibes.
 ## ✨ Features
 
 - 🔐 **Accounts** — email login with a unique username, onboarding, account deletion
-- 📤 **Upload** — video up to 50 MB, automatic thumbnail, game, title and beat
+- 📤 **Upload** — videos are made smaller on the player's device (720p, `src/lib/compress.js`), automatic thumbnail, game, title and beat
 - ▶ **Feed** — full-screen vertical feed, tap to pause, double tap to like
 - 🎵 **Music** — 8 original loops (`public/audio`) that play with the clip and in the mini player
 - 🎬 **Explore, Collections, Search** — filters, shelves by game, clips and creators
@@ -25,6 +25,7 @@ No noise. No dancing. Just frags and vibes.
 - 🔔 **Notifications** — live badge, optional alerts on the device
 - 📊 **Analytics and leaderboard**
 - 🔗 **Link previews** — a shared clip shows its own title and picture (`api/clip.js`)
+- 🛡️ **Admin page** — reports, messages and waitlist at `/admin`
 - 🌙 **Dark and light theme**
 - 📱 **PWA** — installable, opens offline
 
@@ -44,7 +45,9 @@ The migrations are in `supabase/migrations`. The rules that matter:
 - Notifications are written by database triggers, never by the app.
 - Email addresses and the verified badge cannot be read or changed through the public API.
 - Everyone can delete only their own clips, comments and files. File names start with the owner's user id.
-- Waitlist entries and contact messages are in the tables `waitlist` and `contact_messages`. Read them in the Supabase dashboard.
+- Waitlist entries and contact messages are in the tables `waitlist` and `contact_messages`. Admins see them at `/admin`.
+- Admins are listed in `private.admins`. The database checks every admin action. To add one, run in the SQL editor:
+  `insert into private.admins select user_id from profiles where username = 'their_username';`
 
 To give a creator the verified badge, set `verified` in the `profiles` table in the Supabase dashboard.
 

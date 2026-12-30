@@ -1,7 +1,7 @@
 // src/pages/Notifications.jsx
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Bell, Heart, MessageCircle, UserPlus, WifiOff } from 'lucide-react'
+import { Bell, Flag, Heart, MessageCircle, Shield, UserPlus, WifiOff } from 'lucide-react'
 import Avatar from '../components/Avatar'
 import Empty from '../components/Empty'
 import Footer from '../components/Footer'
@@ -20,7 +20,7 @@ const FILTERS = [
   { name: 'Follows', type: 'follow', empty: 'Nobody follows you yet.' },
 ]
 
-const ICONS = { like: Heart, comment: MessageCircle, follow: UserPlus }
+const ICONS = { like: Heart, comment: MessageCircle, follow: UserPlus, report: Flag, removed: Shield }
 
 function Notifications() {
   const { user } = useAuth()
@@ -71,7 +71,8 @@ function Notifications() {
 
   function openNotification(notification) {
     const username = people[notification.from_user_id]?.username
-    if (notification.clip_id) navigate(`/clip/${notification.clip_id}`)
+    if (notification.type === 'report') navigate('/admin')
+    else if (notification.clip_id) navigate(`/clip/${notification.clip_id}`)
     else if (username) navigate(`/u/${username}`)
   }
 
@@ -116,6 +117,7 @@ function Notifications() {
           <ul className="flex flex-col gap-1">
             {visible.map((notification) => {
               const person = people[notification.from_user_id]
+              const fromApp = !notification.from_user_id
               const Icon = ICONS[notification.type] || Bell
               return (
                 <li key={notification.id}>
@@ -125,14 +127,14 @@ function Notifications() {
                     className={`w-full flex items-center gap-3.5 p-3 rounded-lg text-left hover:bg-raised ${notification.read ? '' : 'bg-card'}`}
                   >
                     <span className="relative">
-                      <Avatar url={person?.avatar_url} name={person?.username} className="w-11 h-11 text-lg" />
+                      <Avatar url={person?.avatar_url} name={fromApp ? 'FragBeats' : person?.username} className="w-11 h-11 text-lg" />
                       <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-raised flex items-center justify-center">
                         <Icon className="w-3 h-3" />
                       </span>
                     </span>
                     <span className="flex-1 min-w-0">
                       <span className="block break-words">
-                        <span className="font-semibold">{person ? `@${person.username}` : 'Someone'}</span>{' '}
+                        <span className="font-semibold">{fromApp ? 'FragBeats' : person ? `@${person.username}` : 'Someone'}</span>{' '}
                         {notification.message}
                       </span>
                       <span className="block text-muted text-sm">{timeAgo(notification.created_at)}</span>

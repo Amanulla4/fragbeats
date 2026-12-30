@@ -11,6 +11,7 @@ export function AuthProvider({ children }) {
   // undefined = not known yet, null = signed out
   const [user, setUser] = useState(undefined)
   const [result, setResult] = useState(null)
+  const [adminId, setAdminId] = useState(null)
 
   useEffect(() => {
     // Also fires once at the start with the saved session. No Supabase calls
@@ -47,6 +48,12 @@ export function AuthProvider({ children }) {
     if (userId) loadProfile(userId)
   }, [userId, loadProfile])
 
+  // Only decides what to show. The database checks every admin action itself.
+  useEffect(() => {
+    if (!userId) return
+    supabase.rpc('is_admin').then(({ data }) => setAdminId(data ? userId : null))
+  }, [userId])
+
   const refreshProfile = useCallback(
     (id) => {
       const target = typeof id === 'string' ? id : userId
@@ -69,6 +76,7 @@ export function AuthProvider({ children }) {
         loading: user === undefined,
         profile: known ? result.profile : null,
         profileLoading: Boolean(userId) && !known,
+        isAdmin: Boolean(userId) && adminId === userId,
         profileFailed: known && result.failed,
         refreshProfile,
         signOut,

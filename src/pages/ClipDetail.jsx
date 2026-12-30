@@ -1,13 +1,14 @@
 // src/pages/ClipDetail.jsx
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Bookmark, Flag, Heart, Music, Share2, VideoOff } from 'lucide-react'
+import { Bookmark, Flag, Heart, Music, Share2, Trash2, VideoOff } from 'lucide-react'
 import Avatar from '../components/Avatar'
 import ClipCard from '../components/ClipCard'
 import Comments from '../components/Comments'
 import Empty from '../components/Empty'
 import Footer from '../components/Footer'
 import Navbar from '../components/Navbar'
+import RemoveClipModal from '../components/RemoveClipModal'
 import ReportModal from '../components/ReportModal'
 import SEO from '../components/SEO'
 import ShareModal from '../components/ShareModal'
@@ -21,7 +22,7 @@ import { supabase } from '../lib/supabase'
 function ClipDetail() {
   const navigate = useNavigate()
   const { id } = useParams()
-  const { user } = useAuth()
+  const { user, isAdmin } = useAuth()
   const toast = useToast()
 
   // The page is mounted fresh for every clip (see the route's key).
@@ -41,6 +42,7 @@ function ClipDetail() {
   const [bookmarked, setBookmarked] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
+  const [removeOpen, setRemoveOpen] = useState(false)
 
   const userId = user?.id
   const creatorId = clip?.user_id
@@ -272,6 +274,11 @@ function ClipDetail() {
                   <Flag className="w-5 h-5" /> Report
                 </button>
               )}
+              {!isOwnClip && isAdmin && (
+                <button type="button" onClick={() => setRemoveOpen(true)} className="btn btn-danger">
+                  <Trash2 className="w-5 h-5" /> Remove
+                </button>
+              )}
             </div>
 
             <div className="flex items-center justify-between gap-3 py-4 my-6 border-y border-line">
@@ -320,6 +327,9 @@ function ClipDetail() {
 
       {shareOpen && <ShareModal clip={clip} onClose={() => setShareOpen(false)} />}
       {reportOpen && <ReportModal clip={clip} onClose={() => setReportOpen(false)} />}
+      {removeOpen && (
+        <RemoveClipModal clip={clip} onClose={() => setRemoveOpen(false)} onRemoved={() => navigate('/explore', { replace: true })} />
+      )}
     </div>
   )
 }

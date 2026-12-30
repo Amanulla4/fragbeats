@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3, Bell, Compass, FolderOpen, LogIn, LogOut, Menu, Moon, Music, Play, Plus, Search,
-  Settings, Sun, Trophy, User,
+  Settings, Shield, Sun, Trophy, User,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationContext'
@@ -49,7 +49,7 @@ function Navbar({ bottomOnly = false }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { isDark, toggleTheme } = useTheme()
-  const { user, profile, signOut } = useAuth()
+  const { user, profile, isAdmin, signOut } = useAuth()
   const { unreadCount } = useNotifications()
 
   useEffect(() => {
@@ -159,6 +159,7 @@ function Navbar({ bottomOnly = false }) {
                   )}
                   <div className="lg:hidden pb-2 mb-2 border-b border-line">{LINKS.map(menuLink)}</div>
                   {user && ACCOUNT.map(menuLink)}
+                  {isAdmin && menuLink({ icon: Shield, label: 'Admin', path: '/admin' })}
                   <button type="button" onClick={toggleTheme} className={item}>
                     {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
                     {isDark ? 'Light theme' : 'Dark theme'}

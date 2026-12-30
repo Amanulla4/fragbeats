@@ -1,5 +1,5 @@
 // src/pages/Upload.jsx
-import { useState, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, Film, UploadCloud } from 'lucide-react'
 import Footer from '../components/Footer'
@@ -9,6 +9,7 @@ import TrackRow from '../components/TrackRow'
 import { useAuth } from '../context/AuthContext'
 import { useMusic } from '../context/MusicContext'
 import { useToast } from '../context/ToastContext'
+import { canShrink, shrinkVideo } from '../lib/compress'
 import { GAMES } from '../lib/games'
 import { removeFiles } from '../lib/profile'
 import { supabase } from '../lib/supabase'
@@ -18,6 +19,10 @@ import { readVideo } from '../lib/video'
 // The limit of the Supabase free plan.
 const MAX_FILE_SIZE_MB = 50
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
+// A longer video does not fit in that limit, even after making it smaller.
+const MAX_BIG_VIDEO_SECONDS = 140
+
+const inMB = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
 const STEPS = ['Video', 'Details', 'Beat']
 
@@ -43,6 +48,14 @@ function Upload() {
   const [error, setError] = useState('')
   const [fileTooLarge, setFileTooLarge] = useState(false)
 
+  // Making the video smaller starts right away and goes on while the player
+  // fills in the rest: { abort, result } where result is a promise of a file.
+  const jobRef = useRef(null)
+  const [shrinking, setShrinking] = useState(null)
+  const [smallFile, setSmallFile] = useState(null)
+
+  useEffect(() => () => jobRef.current?.abort.abort(), [])
+
   async function handleFileSelect(file) {
     if (!file) return
 
@@ -54,23 +67,71 @@ function Upload() {
       return
     }
 
-    // 50MB hard limit — Supabase Free Plan
-    if (file.size > MAX_FILE_SIZE_BYTES) {
+    const tooBig = file.size > MAX_FILE_SIZE_BYTES
+    const refuse = (message) => {
+      setVideoFile(null)
       setFileTooLarge(true)
-      setError(`This file is ${(file.size / (1024 * 1024)).toFixed(0)} MB. The limit is ${MAX_FILE_SIZE_MB} MB.`)
+      setError(message)
+    }
+
+    jobRef.current?.abort.abort()
+    setShrinking(null)
+    setSmallFile(null)
+
+    if (tooBig && !canShrink()) {
+      refuse(`This file is ${inMB(file.size)}. The limit is ${MAX_FILE_SIZE_MB} MB.`)
       return
     }
+
+    const abort = new AbortController()
+    const job = { abort, result: null }
+    jobRef.current = job
 
     setVideoFile(file)
     setThumbnail(null)
     setThumbnailPreview(null)
     setDuration(null)
 
-    const { picture, duration: seconds } = await readVideo(file)
-    setDuration(seconds)
-    if (picture) {
-      setThumbnail(picture)
-      setThumbnailPreview(URL.createObjectURL(picture))
+    const show = ({ picture, duration: seconds }) => {
+      if (seconds) setDuration(seconds)
+      if (picture) {
+        setThumbnail(picture)
+        setThumbnailPreview(URL.createObjectURL(picture))
+      }
+      return Boolean(picture)
+    }
+
+    setShrinking(0)
+    const reading = readVideo(file)
+    job.result = reading.then(({ duration: seconds }) =>
+      abort.signal.aborted || (tooBig && seconds > MAX_BIG_VIDEO_SECONDS)
+        ? null
+        : shrinkVideo(file, { signal: abort.signal, onProgress: (part) => jobRef.current === job && setShrinking(part) })
+    )
+
+    const info = await reading
+    if (jobRef.current !== job) return
+    const hasPicture = show(info)
+
+    const smaller = await job.result
+    if (jobRef.current !== job) return
+    setShrinking(null)
+    setSmallFile(smaller)
+
+    if ((smaller || file).size > MAX_FILE_SIZE_BYTES) {
+      setStep(1)
+      refuse(
+        info.duration > MAX_BIG_VIDEO_SECONDS
+          ? `This video is too long: ${formatDuration(info.duration)}.`
+          : `This video is still too big for the ${MAX_FILE_SIZE_MB} MB limit.`
+      )
+      return
+    }
+
+    // The browser could not show the original, but it can show the new file.
+    if (!hasPicture && smaller) {
+      const again = await readVideo(smaller)
+      if (jobRef.current === job) show(again)
     }
   }
 
@@ -94,10 +155,11 @@ function Upload() {
     setError('')
     setFileTooLarge(false)
     setUploadProgress(5)
-    setUploadStage('Getting ready…')
+    setUploadStage('Making the video smaller…')
 
     try {
-      const fileExt = videoFile.name.match(/\.([a-z0-9]{2,5})$/i)?.[1].toLowerCase() || 'mp4'
+      const file = (await jobRef.current?.result) || videoFile
+      const fileExt = file.name.match(/\.([a-z0-9]{2,5})$/i)?.[1].toLowerCase() || 'mp4'
       const baseName = `${user.id}_${Date.now()}`
 
       let thumbnailUrl = null
@@ -128,7 +190,7 @@ function Upload() {
 
       const { error: storageError } = await supabase.storage
         .from('clips')
-        .upload(videoPath, videoFile, { contentType: videoFile.type, cacheControl: '31536000', upsert: false })
+        .upload(videoPath, file, { contentType: file.type, cacheControl: '31536000', upsert: false })
 
       if (storageError) {
         // Friendly message for size errors from Supabase
@@ -137,7 +199,7 @@ function Upload() {
             storageError.message?.toLowerCase().includes('limit') ||
             storageError.message?.toLowerCase().includes('exceeded')) {
           setFileTooLarge(true)
-          throw new Error(`File too large for upload. Please compress your clip to under ${MAX_FILE_SIZE_MB}MB and try again.`)
+          throw new Error(`This video is too big. The limit is ${MAX_FILE_SIZE_MB} MB.`)
         }
         throw new Error(`Upload failed: ${storageError.message}`)
       }
@@ -185,7 +247,8 @@ function Upload() {
     }
   }
 
-  const size = videoFile && `${(videoFile.size / (1024 * 1024)).toFixed(1)} MB`
+  const size = videoFile && (smallFile ? `${inMB(smallFile.size)}, was ${inMB(videoFile.size)}` : inMB(videoFile.size))
+  const mustWait = shrinking !== null && videoFile?.size > MAX_FILE_SIZE_BYTES
 
   return (
     <div className="min-h-screen">
@@ -250,7 +313,7 @@ function Upload() {
                     <span className="flex-1 min-w-0">
                       <span className="block font-semibold truncate">{videoFile.name}</span>
                       <span className="block text-muted text-sm">
-                        {size}{duration ? `, ${formatDuration(duration)}` : ''}
+                        {duration ? `${formatDuration(duration)}, ` : ''}{size}
                       </span>
                     </span>
                     <span className="text-accent font-medium">Change</span>
@@ -262,12 +325,18 @@ function Upload() {
                   <span className="text-lg font-semibold">Choose a video</span>
                   <span className="text-muted mt-1">
                     <span className="hidden md:inline">Or drop it here. </span>
-                    MP4 or MOV, up to {MAX_FILE_SIZE_MB} MB. Under a minute works best.
+                    MP4 or MOV, up to 2 minutes. Under a minute works best.
                   </span>
                 </span>
               )}
             </button>
-            <button type="button" onClick={() => setStep(2)} disabled={!videoFile || fileTooLarge} className="btn btn-primary w-full mt-6">
+            {shrinking !== null && (
+              <p className="text-muted text-sm mt-3" role="status">
+                Making the video smaller: {shrinking}%.{' '}
+                {mustWait ? 'Keep this page open.' : 'You can go on while this runs.'}
+              </p>
+            )}
+            <button type="button" onClick={() => setStep(2)} disabled={!videoFile || fileTooLarge || mustWait} className="btn btn-primary w-full mt-6">
               Next: details
             </button>
           </>
@@ -337,10 +406,10 @@ function Upload() {
               <div className="mt-6" role="status">
                 <div className="flex justify-between text-sm text-muted mb-1.5">
                   <span>{uploadStage}</span>
-                  <span className="tabular-nums">{uploadProgress}%</span>
+                  <span className="tabular-nums">{shrinking ?? uploadProgress}%</span>
                 </div>
                 <div className="h-2 rounded-full bg-raised overflow-hidden">
-                  <div className="h-full bg-accent transition-[width] duration-500" style={{ width: `${uploadProgress}%` }} />
+                  <div className="h-full bg-accent transition-[width] duration-500" style={{ width: `${shrinking ?? uploadProgress}%` }} />
                 </div>
               </div>
             )}

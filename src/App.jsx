@@ -30,6 +30,7 @@ const Blog = lazy(() => import('./pages/Blog'))
 const Feed = lazy(() => import('./pages/Feed'))
 const Collections = lazy(() => import('./pages/Collections'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
+const Admin = lazy(() => import('./pages/Admin'))
 const Onboarding = lazy(() => import('./pages/Onboarding'))
 
 // Signed out goes to login, no username yet goes to onboarding.
@@ -90,6 +91,7 @@ function AppRoutes() {
           <Route path="/notifications" element={guarded(<Notifications />)} />
           <Route path="/analytics" element={guarded(<Analytics />)} />
           <Route path="/settings" element={guarded(<Settings />)} />
+          <Route path="/admin" element={guarded(<Admin />)} />
           <Route path="/about" element={<About />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/waitlist" element={<Waitlist />} />

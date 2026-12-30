@@ -4,7 +4,7 @@ import { useAuth } from './AuthContext'
 
 const NotificationContext = createContext()
 
-const TYPE_ICON = { like: '❤️', comment: '💬', follow: '👤' }
+const TYPE_ICON = { like: '❤️', comment: '💬', follow: '👤', report: '🚩', removed: '🛡️' }
 
 async function countUnread(userId) {
   const { count, error } = await supabase
@@ -22,18 +22,18 @@ async function countUnread(userId) {
 async function showOnDevice(notification) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return
 
-  const { data } = await supabase
-    .from('profiles')
-    .select('username')
-    .eq('user_id', notification.from_user_id)
-    .maybeSingle()
+  // Messages from FragBeats itself have no sender.
+  const { data } = notification.from_user_id
+    ? await supabase.from('profiles').select('username').eq('user_id', notification.from_user_id).maybeSingle()
+    : { data: null }
+  const sender = data ? `@${data.username} ` : notification.from_user_id ? 'Someone ' : ''
 
   const registration = await navigator.serviceWorker?.getRegistration()
   await registration?.showNotification(`FragBeats ${TYPE_ICON[notification.type] || '🔔'}`, {
-    body: `${data?.username ? `@${data.username}` : 'Someone'} ${notification.message}`,
+    body: sender + notification.message,
     icon: '/icon-192.png',
     tag: `fragbeats-${notification.id}`,
-    data: { url: notification.clip_id ? `/clip/${notification.clip_id}` : '/notifications' },
+    data: { url: notification.type === 'report' ? '/admin' : notification.clip_id ? `/clip/${notification.clip_id}` : '/notifications' },
   })
 }
 

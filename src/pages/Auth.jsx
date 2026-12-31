@@ -5,6 +5,7 @@ import Logo from '../components/Logo'
 import SEO from '../components/SEO'
 import { useAuth } from '../context/AuthContext'
 import { USERNAME_HELP, cleanUsername, isUsernameTaken, isValidUsername } from '../lib/profile'
+import { rememberAgreement } from '../lib/safety'
 import { supabase } from '../lib/supabase'
 
 function Auth() {
@@ -39,6 +40,7 @@ function Auth() {
       if (!isValidUsername(name)) throw new Error(`Username: ${USERNAME_HELP}`)
       if (await isUsernameTaken(name)) throw new Error('That username is already taken.')
 
+      rememberAgreement()
       const { data, error } = await supabase.auth.signUp({ email: email.trim(), password })
       if (error) throw error
       if (!data.session) {
@@ -137,6 +139,16 @@ function Auth() {
             />
             {!isLogin && <p className="text-muted text-sm mt-1">At least 6 characters</p>}
           </div>
+
+          {!isLogin && (
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input type="checkbox" required className="w-6 h-6 accent-accent flex-shrink-0" />
+              <span>
+                I agree to the <Link to="/terms" target="_blank" className="text-accent">Terms</Link> and
+                the <Link to="/terms?tab=privacy" target="_blank" className="text-accent">Privacy Policy</Link>.
+              </span>
+            </label>
+          )}
 
           {error && <p className="text-danger" role="alert">{error}</p>}
 

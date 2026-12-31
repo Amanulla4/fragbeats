@@ -9,6 +9,7 @@ const LINKS = [
   ['Contact', '/about#contact'],
   ['Privacy', '/terms?tab=privacy'],
   ['Terms', '/terms'],
+  ['Delete account', '/delete-account'],
 ]
 
 function Footer() {

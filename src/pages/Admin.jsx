@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Copy, Flag, Lock, Mail, Trash2, Users, WifiOff } from 'lucide-react'
 import AdminChallenges from '../components/AdminChallenges'
 import AdminClipCash from '../components/AdminClipCash'
+import AdminPeople from '../components/AdminPeople'
 import Empty from '../components/Empty'
 import Footer from '../components/Footer'
 import Modal from '../components/Modal'
@@ -116,7 +117,7 @@ function Admin() {
 
             {data && tab === 'reports' && (
               data.reports.length === 0 ? (
-                <Empty icon={Flag} title="No reports" text="When someone reports a clip, it shows up here and in your activity." />
+                <Empty icon={Flag} title="No reported clips" text="When someone reports a clip, it shows up here and in your activity." />
               ) : (
                 <ul className="divide-y divide-line">
                   {data.reports.map((clip) => (
@@ -150,6 +151,7 @@ function Admin() {
               )
             )}
 
+            {data && tab === 'reports' && <AdminPeople />}
             {data && tab === 'challenges' && <AdminChallenges />}
             {data && tab === 'clipcash' && <AdminClipCash />}
 

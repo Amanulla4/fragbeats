@@ -8,6 +8,7 @@ import MusicPlayer from './components/MusicPlayer'
 import PaidQuestion from './components/PaidQuestion'
 import PageLoader from './components/PageLoader'
 import ScrollToTop from './components/ScrollToTop'
+import StandingGate from './components/StandingGate'
 import { useAuth } from './context/AuthContext'
 import { updateIfWaiting } from './lib/update'
 
@@ -28,6 +29,7 @@ const About = lazy(() => import('./pages/About'))
 const Pricing = lazy(() => import('./pages/Pricing'))
 const Waitlist = lazy(() => import('./pages/Waitlist'))
 const Terms = lazy(() => import('./pages/Terms'))
+const DeleteAccountPage = lazy(() => import('./pages/DeleteAccountPage'))
 const Blog = lazy(() => import('./pages/Blog'))
 const Feed = lazy(() => import('./pages/Feed'))
 const Collections = lazy(() => import('./pages/Collections'))
@@ -104,6 +106,7 @@ function AppRoutes() {
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/waitlist" element={<Waitlist />} />
           <Route path="/terms" element={<Terms />} />
+          <Route path="/delete-account" element={<DeleteAccountPage />} />
           <Route path="/blog" element={<Blog />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
@@ -111,6 +114,7 @@ function AppRoutes() {
 
       {pathname !== '/feed' && <MusicPlayer />}
       <PaidQuestion />
+      <StandingGate />
     </>
   )
 }

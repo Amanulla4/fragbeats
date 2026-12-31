@@ -1,15 +1,18 @@
 // src/pages/PublicProfile.jsx
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Clapperboard, UserX } from 'lucide-react'
+import { Ban, Clapperboard, Flag, UserX } from 'lucide-react'
+import BlockModal from '../components/BlockModal'
 import ClipCard from '../components/ClipCard'
 import Empty from '../components/Empty'
 import Footer from '../components/Footer'
 import Navbar from '../components/Navbar'
 import ProfileHeader from '../components/ProfileHeader'
+import ReportModal from '../components/ReportModal'
 import SEO from '../components/SEO'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { loadBlocks, setBlock } from '../lib/safety'
 import { setFollow } from '../lib/social'
 import { supabase } from '../lib/supabase'
 
@@ -26,6 +29,9 @@ function PublicProfile() {
   const [following, setFollowing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [followerCount, setFollowerCount] = useState(0)
+  const [blocked, setBlocked] = useState(false)
+  const [asking, setAsking] = useState(null)
+  const [attempt, setAttempt] = useState(0)
   const creatorId = profile?.user_id
 
   useEffect(() => {
@@ -64,7 +70,7 @@ function PublicProfile() {
     return () => {
       active = false
     }
-  }, [username])
+  }, [username, attempt])
 
   useEffect(() => {
     if (!userId || !creatorId) return undefined
@@ -81,6 +87,34 @@ function PublicProfile() {
       active = false
     }
   }, [userId, creatorId])
+
+  useEffect(() => {
+    if (!userId || !creatorId) return undefined
+    let active = true
+
+    loadBlocks()
+      .then((list) => active && setBlocked(list.some((item) => item.user_id === creatorId)))
+      .catch(() => {})
+
+    return () => {
+      active = false
+    }
+  }, [userId, creatorId])
+
+  // Blocking changes what the database shows, so the page loads again.
+  function showBlocked(value) {
+    setBlocked(value)
+    setFollowing(false)
+    setAttempt((count) => count + 1)
+  }
+
+  async function unblock() {
+    setBusy(true)
+    const error = await setBlock(creatorId, false)
+    setBusy(false)
+    if (error) toast.error('Could not unblock. Try again.')
+    else showBlocked(false)
+  }
 
   async function handleFollow() {
     if (!user) {
@@ -150,13 +184,33 @@ function PublicProfile() {
           {userId === creatorId ? (
             <Link to="/profile" className="btn">Manage your profile</Link>
           ) : (
-            <button type="button" onClick={handleFollow} disabled={busy} className={`btn ${following ? '' : 'btn-primary'}`}>
-              {following ? 'Following' : 'Follow'}
-            </button>
+            <>
+              {blocked ? (
+                <button type="button" onClick={unblock} disabled={busy} className="btn btn-primary">Unblock</button>
+              ) : (
+                <button type="button" onClick={handleFollow} disabled={busy} className={`btn ${following ? '' : 'btn-primary'}`}>
+                  {following ? 'Following' : 'Follow'}
+                </button>
+              )}
+              <button type="button" onClick={() => setAsking('report')} className="btn">
+                <Flag className="w-5 h-5" /> Report
+              </button>
+              {!blocked && (
+                <button
+                  type="button"
+                  onClick={() => (user ? setAsking('block') : navigate('/auth', { state: { from: `/u/${username}` } }))}
+                  className="btn"
+                >
+                  <Ban className="w-5 h-5" /> Block
+                </button>
+              )}
+            </>
           )}
         </ProfileHeader>
 
-        {clips.length === 0 ? (
+        {blocked ? (
+          <Empty icon={Ban} title={`You blocked @${profile.username}`} text="You do not see each other's clips and comments." />
+        ) : clips.length === 0 ? (
           <Empty icon={Clapperboard} title="No clips yet" text={`@${profile.username} has not uploaded anything.`} />
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-6">
@@ -165,6 +219,21 @@ function PublicProfile() {
         )}
       </main>
       <Footer />
+
+      {asking === 'report' && (
+        <ReportModal
+          person={{ id: creatorId, username: profile.username }}
+          onClose={() => setAsking(null)}
+          onBlocked={() => showBlocked(true)}
+        />
+      )}
+      {asking === 'block' && (
+        <BlockModal
+          person={{ id: creatorId, username: profile.username }}
+          onClose={() => setAsking(null)}
+          onBlocked={() => showBlocked(true)}
+        />
+      )}
     </div>
   )
 }

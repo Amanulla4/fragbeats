@@ -32,9 +32,9 @@ export function countView(clipId) {
 }
 
 export function commentError(error) {
-  return error?.code === '42501'
-    ? 'This creator has turned comments off.'
-    : 'Could not post comment. Try again.'
+  if (error?.code !== '42501') return 'Could not post comment. Try again.'
+  // The name of the rule in the database says which one refused it.
+  return error.message?.includes('blocked') ? 'You cannot comment here.' : 'This creator has turned comments off.'
 }
 
 // Names and pictures for a list of user ids: { [user_id]: profile }

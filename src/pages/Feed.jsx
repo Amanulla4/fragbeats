@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  Bookmark, Check, Clapperboard, Heart, MessageCircle, Music, Play, Share2, UserPlus, Users, Volume2, VolumeX, WifiOff,
+  Bookmark, Check, Clapperboard, Flag, Heart, MessageCircle, Music, Play, Share2, UserPlus, Users, Volume2, VolumeX, WifiOff,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { formatNum } from '../lib/format'
@@ -15,6 +15,7 @@ import Comments from '../components/Comments'
 import Empty from '../components/Empty'
 import Modal from '../components/Modal'
 import Navbar from '../components/Navbar'
+import ReportModal from '../components/ReportModal'
 import SEO from '../components/SEO'
 import Verified from '../components/Verified'
 
@@ -102,6 +103,7 @@ function FeedTab({ tab, soundOn, setSoundOn }) {
   const [bookmarks, setBookmarks] = useState({})
   const [heartClip, setHeartClip] = useState(null)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [reporting, setReporting] = useState(null)
 
   const tapTimerRef = useRef(null)
   const videoRefs = useRef({})
@@ -438,6 +440,12 @@ function FeedTab({ tab, soundOn, setSoundOn }) {
                       <span className={round}><Share2 className="w-6 h-6" /></span>
                       Share
                     </button>
+                    {userId !== clip.user_id && (
+                      <button type="button" onClick={() => setReporting(clip)} aria-label="Report" className={action}>
+                        <span className={round}><Flag className="w-6 h-6" /></span>
+                        Report
+                      </button>
+                    )}
                   </div>
                 </div>
               )
@@ -502,6 +510,14 @@ function FeedTab({ tab, soundOn, setSoundOn }) {
         </aside>
       </div>
 
+      {reporting && (
+        <ReportModal
+          clip={reporting}
+          person={creators[reporting.user_id] && { id: reporting.user_id, username: getUsername(reporting.user_id) }}
+          onClose={() => setReporting(null)}
+          onBlocked={(id) => setClips((prev) => prev.filter((item) => item.user_id !== id))}
+        />
+      )}
       {sheetOpen && currentClip && (
         <Modal title="Comments" onClose={() => setSheetOpen(false)} className="max-w-lg px-4 pt-3 !overflow-hidden">
           <div className="h-[55dvh]">

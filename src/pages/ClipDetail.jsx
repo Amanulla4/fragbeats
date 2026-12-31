@@ -366,7 +366,14 @@ function ClipDetail() {
       <Footer />
 
       {shareOpen && <ShareModal clip={clip} onClose={() => setShareOpen(false)} />}
-      {reportOpen && <ReportModal clip={clip} onClose={() => setReportOpen(false)} />}
+      {reportOpen && (
+        <ReportModal
+          clip={clip}
+          person={creator && { id: creatorId, username: creator.username }}
+          onClose={() => setReportOpen(false)}
+          onBlocked={() => navigate('/explore', { replace: true })}
+        />
+      )}
       {supportOpen && <SupportModal clipId={clip.id} creatorName={creatorName} onClose={() => setSupportOpen(false)} />}
       {removeOpen && (
         <RemoveClipModal clip={clip} onClose={() => setRemoveOpen(false)} onRemoved={() => navigate('/explore', { replace: true })} />

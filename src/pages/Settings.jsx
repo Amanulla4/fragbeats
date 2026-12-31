@@ -1,7 +1,9 @@
 // src/pages/Settings.jsx
 import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import Avatar from '../components/Avatar'
+import BlockedPlayers from '../components/BlockedPlayers'
+import DeleteAccount from '../components/DeleteAccount'
 import Footer from '../components/Footer'
 import Navbar from '../components/Navbar'
 import SEO from '../components/SEO'
@@ -240,79 +242,6 @@ function DeviceAlerts() {
   )
 }
 
-function DeleteAccount() {
-  const { user, profile, signOut } = useAuth()
-  const navigate = useNavigate()
-  const toast = useToast()
-  const [open, setOpen] = useState(false)
-  const [typed, setTyped] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function remove() {
-    setBusy(true)
-
-    const { data: files } = await supabase.storage.from('clips').list('', { search: user.id, limit: 1000 })
-    const mine = (files || []).map((file) => file.name).filter((name) => name.startsWith(user.id))
-    if (mine.length > 0) await supabase.storage.from('clips').remove(mine)
-
-    const { error } = await supabase.rpc('delete_account')
-    if (error) {
-      toast.error('Could not delete the account. Try again.')
-      setBusy(false)
-      return
-    }
-
-    navigate('/')
-    await signOut()
-    toast.show('Your account was deleted')
-  }
-
-  return (
-    <div className="pt-4">
-      <div className="text-danger font-semibold">Delete account</div>
-      <p className="text-muted text-sm mt-0.5 mb-3">
-        Deletes your profile, clips, comments and likes for good. This cannot be undone.
-      </p>
-      {open ? (
-        <div className="flex flex-col gap-3 max-w-sm">
-          <label htmlFor="confirm" className="text-muted text-sm">
-            Type <b className="text-ink">{profile.username}</b> to confirm
-          </label>
-          <input
-            id="confirm"
-            value={typed}
-            autoCapitalize="none"
-            autoComplete="off"
-            onChange={(event) => setTyped(event.target.value)}
-            className={INPUT}
-          />
-          <div className="flex gap-3">
-            <button type="button" onClick={() => setOpen(false)} disabled={busy} className="btn">
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={remove}
-              disabled={busy || typed.trim() !== profile.username}
-              className="btn btn-danger"
-            >
-              {busy ? 'Deleting...' : 'Delete for good'}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="btn text-danger"
-        >
-          Delete my account
-        </button>
-      )}
-    </div>
-  )
-}
-
 function Settings() {
   const [section, setSection] = useState('Account')
   const { isDark, toggleTheme } = useTheme()
@@ -357,6 +286,7 @@ function Settings() {
             {section === 'Privacy' && (
               <Panel title="Privacy">
                 <ProfileToggle field="allow_comments" title="Allow comments" text="Let others comment on your clips" />
+                <BlockedPlayers />
                 <DeleteAccount />
               </Panel>
             )}

@@ -7,9 +7,10 @@ import { timeAgo } from '../lib/format'
 import { commentError, loadPeople } from '../lib/social'
 import { supabase } from '../lib/supabase'
 import Avatar from './Avatar'
+import ReportModal from './ReportModal'
 import Verified from './Verified'
 
-function Comment({ comment, person, mine, onReply, onDelete, small }) {
+function Comment({ comment, person, mine, onReply, onDelete, onReport, small }) {
   return (
     <div className="flex gap-3">
       <Avatar url={person?.avatar_url} name={person?.username} className={small ? 'w-7 h-7 text-xs' : 'w-9 h-9 text-sm'} />
@@ -30,9 +31,13 @@ function Comment({ comment, person, mine, onReply, onDelete, small }) {
           <button type="button" onClick={onReply} className="py-1.5 font-medium hover:text-ink">
             Reply
           </button>
-          {mine && (
+          {mine ? (
             <button type="button" onClick={onDelete} className="py-1.5 hover:text-danger">
               Delete
+            </button>
+          ) : (
+            <button type="button" onClick={onReport} className="py-1.5 hover:text-ink">
+              Report
             </button>
           )}
         </div>
@@ -54,6 +59,7 @@ function Comments({ clip, from, onCount, fill = false }) {
   const [text, setText] = useState('')
   const [replyTo, setReplyTo] = useState(null)
   const [posting, setPosting] = useState(false)
+  const [reporting, setReporting] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -134,6 +140,7 @@ function Comments({ clip, from, onCount, fill = false }) {
       mine={comment.user_id === user?.id}
       onReply={() => reply(comment)}
       onDelete={() => remove(comment)}
+      onReport={() => setReporting(comment)}
       small={small}
     />
   )
@@ -192,15 +199,32 @@ function Comments({ clip, from, onCount, fill = false }) {
     </div>
   )
 
+  // Their replies go too, and the replies under their comments.
+  function hide(userId) {
+    const gone = new Set(comments.filter((item) => item.user_id === userId).map((item) => item.id))
+    show(comments.filter((item) => !gone.has(item.id) && !gone.has(item.parent_id)))
+  }
+
+  const report = reporting && (
+    <ReportModal
+      comment={reporting}
+      person={{ id: reporting.user_id, username: people[reporting.user_id]?.username }}
+      onClose={() => setReporting(null)}
+      onBlocked={hide}
+    />
+  )
+
   return fill ? (
     <div className="flex flex-col h-full min-h-0">
       {list}
       {form}
+      {report}
     </div>
   ) : (
     <>
       {form}
       {list}
+      {report}
     </>
   )
 }

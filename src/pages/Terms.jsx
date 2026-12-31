@@ -17,7 +17,7 @@ const TERMS = [
   },
   {
     title: '3. Prohibited Content',
-    content: 'Users may not upload content that is illegal, harmful, threatening, abusive, harassing, or that infringes on intellectual property rights. FragBeats reserves the right to remove any content that violates these guidelines.'
+    content: 'You may not post anything illegal, threatening, abusive, hateful or harassing, sexual content, anything that endangers or sexualises children, real violence, spam, or content that belongs to someone else. This applies to clips, comments, profiles and ClipCash messages. You can report clips, comments and players, and block players. We check reports, remove what breaks these rules, and suspend accounts.'
   },
   {
     title: '4. Account Responsibility',
@@ -33,7 +33,7 @@ const TERMS = [
   },
   {
     title: '7. Termination',
-    content: 'FragBeats reserves the right to terminate or suspend accounts that violate these terms. Users may also delete their accounts at any time through the Settings page.'
+    content: 'FragBeats reserves the right to terminate or suspend accounts that violate these terms. Users may also delete their accounts at any time through the Settings page or at fragbeats.vercel.app/delete-account.'
   },
   {
     title: '8. Changes to Terms',
@@ -48,7 +48,7 @@ const TERMS = [
 const PRIVACY = [
   {
     title: '1. Information We Collect',
-    content: 'We collect information you provide when creating an account (name, email), content you upload (clips, music preferences), and usage data (pages visited, features used) to improve our service. If you turn on alerts, we store the notification address of your device. It is deleted when you turn alerts off, log out or delete your account. If you turn on ClipCash, we store your UPI ID and the name you enter. Logged-in users who tap Support on your clips can see them. They are deleted when you delete your UPI ID or your account. We also store the amounts and messages that fans report.'
+    content: 'We collect information you provide when creating an account (name, email), content you upload (clips, music preferences), and usage data (pages visited, features used) to improve our service. If you turn on alerts, we store the notification address of your device. It is deleted when you turn alerts off, log out or delete your account. If you turn on ClipCash, we store your UPI ID and the name you enter. Logged-in users who tap Support on your clips can see them. They are deleted when you delete your UPI ID or your account. We also store the amounts and messages that fans report. We store whom you block, what you report, and when you agreed to the terms.'
   },
   {
     title: '2. How We Use Your Information',

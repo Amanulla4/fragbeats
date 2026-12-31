@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 
 // A box in the middle on a computer. On a phone it slides up from the bottom.
+// Without onClose it stays until the player answers.
 function Modal({ title, onClose, children, className = 'max-w-md p-5 md:p-6' }) {
   const boxRef = useRef(null)
   const closeRef = useRef(onClose)
@@ -16,7 +17,7 @@ function Modal({ title, onClose, children, className = 'max-w-md p-5 md:p-6' }) 
     document.body.style.overflow = 'hidden'
     boxRef.current?.focus()
 
-    const onKey = (event) => event.key === 'Escape' && closeRef.current()
+    const onKey = (event) => event.key === 'Escape' && closeRef.current?.()
     document.addEventListener('keydown', onKey)
 
     return () => {
@@ -39,9 +40,11 @@ function Modal({ title, onClose, children, className = 'max-w-md p-5 md:p-6' }) 
       >
         <div className="flex items-center justify-between gap-4 mb-3">
           <h2 className="text-xl">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="icon-btn -mr-2">
-            <X className="w-5 h-5" />
-          </button>
+          {onClose && (
+            <button type="button" onClick={onClose} aria-label="Close" className="icon-btn -mr-2">
+              <X className="w-5 h-5" />
+            </button>
+          )}
         </div>
         {children}
       </div>

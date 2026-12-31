@@ -22,12 +22,13 @@ No noise. No dancing. Just frags and vibes.
 - 🎵 **Music** — 8 original loops (`public/audio`) that play with the clip and in the mini player
 - 🎬 **Explore, Collections, Search** — filters, shelves by game, clips and creators
 - ❤️ **Likes, comments with replies, saves, follows, reports**
+- 🚫 **Block and report players**, agree to the rules, delete the account at `/delete-account`
 - 🔔 **Notifications** — live badge, optional alerts on the device, also when the app is closed
 - 📊 **Analytics and leaderboard**
 - 🔗 **Link previews** — a shared clip shows its own title and picture (`api/clip.js`)
 - ⚔️ **Challenge of the week** — join with a clip, most likes on Sunday night wins a badge
 - 💰 **ClipCash** — fans pay a creator directly by UPI, the creator confirms it, the fan's name shows on the clip
-- 🛡️ **Admin page** — reports, challenges, ClipCash, messages and waitlist at `/admin`
+- 🛡️ **Admin page** — reports, suspensions, challenges, ClipCash, messages and waitlist at `/admin`
 - 🌙 **Dark and light theme**
 - 📱 **PWA** — installable, opens offline
 
